@@ -18,10 +18,13 @@ import com.google.android.gms.nearby.connection.Payload;
 import com.google.android.gms.nearby.connection.PayloadCallback;
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
 import com.google.android.gms.nearby.connection.Strategy;
-import java.io.File;
-import java.io.FileOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONObject;
 
@@ -32,7 +35,8 @@ final class Diapo {
     private final ConnectionsClient cc;
     private String peer = null, peerName = "", detail = "";
     private boolean searching = false, wanted = false, connecting = false;
-    private final Set<String> sent = new HashSet<>();
+    private final Set<String> got = new HashSet<>();              // images confirmées par la tablette Diaporama
+    private final Map<String, Long> inflight = new HashMap<>();    // en cours d'envoi
 
     Diapo(Activity a, WebView w) { act = a; web = w; cc = Nearby.getConnectionsClient(a); }
 
@@ -89,20 +93,28 @@ final class Diapo {
         @Override public void onConnectionInitiated(String id, ConnectionInfo info) {
             peerName = info.getEndpointName();
             cc.acceptConnection(id, new PayloadCallback() {
-                @Override public void onPayloadReceived(String e, Payload p) { }
-                @Override public void onPayloadTransferUpdate(String e, PayloadTransferUpdate u) {
-                    if (u.getStatus() == PayloadTransferUpdate.Status.SUCCESS) emit("progress", "\"pid\":" + u.getPayloadId() + ",\"done\":true");
+                @Override public void onPayloadReceived(String e, Payload p) {
+                    if (p.getType() != Payload.Type.BYTES) return;
+                    try {
+                        JSONObject j = new JSONObject(new String(p.asBytes(), StandardCharsets.UTF_8));
+                        String t = j.optString("t"), id = j.optString("id");
+                        synchronized (Diapo.this) {
+                            if ("got".equals(t)) { got.add(id); inflight.remove(id); }
+                            else if ("need".equals(t)) { got.remove(id); inflight.remove(id); emit("need", "\"id\":" + JSONObject.quote(id)); }
+                        }
+                    } catch (Exception ignored) { }
                 }
+                @Override public void onPayloadTransferUpdate(String e, PayloadTransferUpdate u) { }
             });
         }
         @Override public void onConnectionResult(String id, ConnectionResolution r) {
             connecting = false;
             if (r.getStatus().getStatusCode() == ConnectionsStatusCodes.STATUS_OK) {
-                peer = id; sent.clear(); cc.stopDiscovery(); searching = false; detail = ""; emit("state", null);
+                peer = id; clearSent(); cc.stopDiscovery(); searching = false; detail = ""; emit("state", null);
             } else { detail = "Connexion refusée : " + ConnectionsStatusCodes.getStatusCodeString(r.getStatus().getStatusCode()); emit("state", null); }
         }
         @Override public void onDisconnected(String id) {
-            peer = null; sent.clear(); emit("state", null);
+            peer = null; clearSent(); emit("state", null);
             if (wanted) { searching = false; discover(); }   // reconnexion automatique
         }
     };
@@ -110,24 +122,33 @@ final class Diapo {
     @JavascriptInterface public void disconnect() {
         wanted = false;
         try { cc.stopDiscovery(); cc.stopAllEndpoints(); } catch (Exception ignored) { }
-        peer = null; searching = false; connecting = false; sent.clear(); detail = ""; emit("state", null);
+        peer = null; searching = false; connecting = false; clearSent(); detail = ""; emit("state", null);
     }
 
-    @JavascriptInterface public boolean has(String id) { return sent.contains(id); }
+    private synchronized void clearSent() { got.clear(); inflight.clear(); }
 
-    private void bytes(String json) { if (peer != null) cc.sendPayload(peer, Payload.fromBytes(json.getBytes(StandardCharsets.UTF_8))); }
+    /** Déjà reçue, ou en cours d'envoi depuis moins de 30 s. */
+    @JavascriptInterface public synchronized boolean has(String id) {
+        if (got.contains(id)) return true;
+        Long t = inflight.get(id);
+        return t != null && System.currentTimeMillis() - t < 30000;
+    }
 
-    /** Envoie l'image (JPEG en base64) ; show=true l'affiche dès qu'elle est arrivée. */
+    private void bytes(String json) { String to = peer; if (to != null) cc.sendPayload(to, Payload.fromBytes(json.getBytes(StandardCharsets.UTF_8))); }
+
+    /** Envoie l'image (JPEG en base64) avec son identifiant dans le même flux ; show=true l'affiche à l'arrivée. */
     @JavascriptInterface public boolean send(String id, String b64, boolean show) {
-        if (peer == null) return false;
+        String to = peer;
+        if (to == null) return false;
         try {
-            File f = new File(act.getCacheDir(), "envoi_" + System.nanoTime() + ".jpg");
-            try (FileOutputStream o = new FileOutputStream(f)) { o.write(Base64.decode(b64, Base64.DEFAULT)); }
-            Payload p = Payload.fromFile(f);
-            bytes("{\"t\":\"img\",\"id\":" + JSONObject.quote(id) + ",\"pid\":" + p.getId() + "}");
-            cc.sendPayload(peer, p);
-            sent.add(id);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            DataOutputStream d = new DataOutputStream(bo);
+            d.writeUTF(id);
+            d.write(Base64.decode(b64, Base64.DEFAULT));
+            d.flush();
+            synchronized (this) { inflight.put(id, System.currentTimeMillis()); }
             if (show) bytes("{\"t\":\"show\",\"id\":" + JSONObject.quote(id) + "}");
+            cc.sendPayload(to, Payload.fromStream(new ByteArrayInputStream(bo.toByteArray())));
             return true;
         } catch (Exception e) {
             emit("error", "\"msg\":" + JSONObject.quote("Envoi impossible : " + e.getMessage()));

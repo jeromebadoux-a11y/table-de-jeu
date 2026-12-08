@@ -476,11 +476,11 @@ function renderDia(){renderBar();const L=imgs();
     <div class="ted"><button data-a="left" aria-label="Avancer">◀</button><button data-a="right" aria-label="Reculer">▶</button><button data-a="ren" aria-label="Renommer">Aa</button><button data-a="del" style="color:var(--red)" aria-label="Retirer">✕</button></div></div>`).join('')
     :'<div class="empty" style="grid-column:1/-1">Aucune image. Touchez « + Images » pour choisir celles de ce scénario.</div>'}
 function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)})}
-async function jpeg(m){const ck='j'+m.id;try{const c=await getFile(ck);if(c)return toB64(c)}catch(e){}
+async function jpeg(m){const ck='k'+m.id;try{const c=await getFile(ck);if(c)return toB64(c)}catch(e){}
   const blob=await getFile(m.file);let bmp;try{bmp=await createImageBitmap(blob)}catch(e){bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=imgUrls.get(m.id)||URL.createObjectURL(blob)})}
-  const w=bmp.width,h=bmp.height,k=Math.min(1,1920/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  const w=bmp.width,h=bmp.height,k=Math.min(1,1600/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
   const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);g.drawImage(bmp,0,0,c.width,c.height);
-  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));try{await putFile(ck,out)}catch(e){}return toB64(out)}
+  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));try{await putFile(ck,out)}catch(e){}return toB64(out)}
 let urgent=0;
 async function pushImg(m,show){if(NAT.has(m.id)){if(show)NAT.show(m.id);return}
   if(show)urgent++;
@@ -497,7 +497,7 @@ $('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;c
    case'left':if(i>0){L.splice(i-1,0,L.splice(i,1)[0]);save();renderDia()}break;
    case'right':if(i<L.length-1){L.splice(i+1,0,L.splice(i,1)[0]);save();renderDia()}break;
    case'ren':{const n=await ask('Renommer l’image',{value:m.name,ok:'Renommer'});if(n){m.name=n;save();renderDia()}break}
-   case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);delFile('j'+m.id);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
+   case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);delFile('j'+m.id);delFile('k'+m.id);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
 $('dAdd').onclick=()=>$('fImg').click();
 $('dPrev').onclick=()=>stepImg(-1);$('dNext').onclick=()=>stepImg(1);
 /* glisser sur l'aperçu : image précédente ou suivante */
@@ -526,6 +526,7 @@ $('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la t
 window.diapoEvent=j=>{let e;try{e=JSON.parse(j)}catch(x){return}
   dState={connected:!!e.connected,searching:!!e.searching,name:e.name||'',detail:e.detail||'',diag:e.diag||''};
   if(e.t==='error')busy(e.msg,6000);
+  if(e.t==='need'){const m=imgs().find(x=>x.id===e.id);if(m)pushImg(m,m.id===onScreen)}
   if(dState.connected&&!wasConn){busy('Connecté à '+(dState.name||'la tablette Diaporama')+'.',2500);preload();const m=imgs().find(x=>x.id===onScreen);if(m)pushImg(m,true)}
   if(!dState.connected&&wasConn)busy('Connexion au diaporama perdue : reconnexion…',3500);
   wasConn=dState.connected;renderBar()};

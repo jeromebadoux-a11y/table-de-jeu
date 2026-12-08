@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
@@ -27,13 +26,17 @@ import com.google.android.gms.nearby.connection.Payload;
 import com.google.android.gms.nearby.connection.PayloadCallback;
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
 import com.google.android.gms.nearby.connection.Strategy;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONObject;
 
 /** Écran des joueurs : affiche en plein écran les images envoyées par la tablette de contrôle. */
@@ -47,8 +50,8 @@ public class EcranActivity extends Activity {
     private String peer = null;
     private String showing = null;     // image à afficher (peut arriver avant le fichier)
     private boolean black = false;
-    private final Map<Long, String> pidToId = new HashMap<>();
-    private final Map<Long, Payload> files = new HashMap<>();
+    private final Set<String> receiving = Collections.synchronizedSet(new HashSet<>());
+    private Bitmap current = null;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -114,59 +117,64 @@ public class EcranActivity extends Activity {
         }
     };
 
+    private void reply(String json) {
+        String to = peer;
+        if (to != null) cc.sendPayload(to, Payload.fromBytes(json.getBytes(StandardCharsets.UTF_8)));
+    }
+
     private final PayloadCallback payloads = new PayloadCallback() {
-        @Override public void onPayloadReceived(String id, Payload p) {
+        @Override public void onPayloadReceived(String from, Payload p) {
             if (p.getType() == Payload.Type.BYTES) {
                 try {
                     JSONObject j = new JSONObject(new String(p.asBytes(), StandardCharsets.UTF_8));
                     String t = j.optString("t");
-                    if ("img".equals(t)) { pidToId.put(j.getLong("pid"), j.getString("id")); }
-                    else if ("show".equals(t)) { black = false; showing = j.getString("id"); display(); }
-                    else if ("black".equals(t)) { black = true; showing = null; runOnUiThread(() -> { img.setImageDrawable(null); say(null); }); }
+                    if ("show".equals(t)) { black = false; showing = j.getString("id"); display(); }
+                    else if ("black".equals(t)) { black = true; showing = null; runOnUiThread(() -> { img.setImageDrawable(null); if (current != null) { current.recycle(); current = null; } say(null); }); }
                 } catch (Exception ignored) { }
-            } else if (p.getType() == Payload.Type.FILE) {
-                files.put(p.getId(), p);
+            } else if (p.getType() == Payload.Type.STREAM) {
+                // L'image et son identifiant voyagent ensemble : plus de risque de les dissocier.
+                new Thread(() -> receive(p)).start();
             }
         }
-        @Override public void onPayloadTransferUpdate(String id, PayloadTransferUpdate u) {
-            if (u.getStatus() != PayloadTransferUpdate.Status.SUCCESS) return;
-            Payload p = files.remove(u.getPayloadId());
-            String imgId = pidToId.remove(u.getPayloadId());
-            if (p == null || imgId == null) return;
-            new Thread(() -> { store(p, imgId); if (imgId.equals(showing)) display(); }).start();
-        }
+        @Override public void onPayloadTransferUpdate(String from, PayloadTransferUpdate u) { }
     };
 
-    private File fileFor(String id) { return new File(getCacheDir(), "diapo_" + id.replaceAll("[^A-Za-z0-9_-]", "_")); }
-
-    private void store(Payload p, String id) {
-        File out = fileFor(id);
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                Uri u = p.asFile().asUri();
-                try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(out)) {
-                    byte[] buf = new byte[65536]; int n;
-                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-                }
-                try { getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
-            } else {
-                @SuppressWarnings("deprecation") File f = p.asFile().asJavaFile();
-                if (f != null && !f.renameTo(out)) {
-                    try (InputStream in = new java.io.FileInputStream(f); OutputStream o = new FileOutputStream(out)) {
-                        byte[] buf = new byte[65536]; int n;
-                        while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-                    }
-                    f.delete();
-                }
+    private void receive(Payload p) {
+        String id = null;
+        try (DataInputStream in = new DataInputStream(p.asStream().asInputStream())) {
+            id = in.readUTF();
+            receiving.add(id);
+            File tmp = new File(getCacheDir(), "recu_" + System.nanoTime());
+            try (OutputStream o = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536]; int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
             }
-        } catch (Exception ignored) { }
+            File out = fileFor(id);
+            out.delete();
+            if (!tmp.renameTo(out)) { tmp.delete(); throw new Exception("rename"); }
+            receiving.remove(id);
+            reply("{\"t\":\"got\",\"id\":" + JSONObject.quote(id) + "}");
+            if (id.equals(showing)) display();
+        } catch (Exception e) {
+            if (id != null) { receiving.remove(id); reply("{\"t\":\"need\",\"id\":" + JSONObject.quote(id) + "}"); }
+        }
     }
+
+    private File fileFor(String id) { return new File(getCacheDir(), "diapo_" + id.replaceAll("[^A-Za-z0-9_-]", "_")); }
 
     private void display() {
         String id = showing;
         if (id == null) return;
         File f = fileFor(id);
-        if (!f.exists()) return;                 // le fichier arrivera, display() sera rappelé
+        if (!f.exists()) {
+            // L'image est sans doute en route : display() sera rappelé à son arrivée.
+            // Si rien n'est arrivé ni en cours au bout de 12 s, on la redemande.
+            img.postDelayed(() -> {
+                if (id.equals(showing) && !fileFor(id).exists() && !receiving.contains(id))
+                    reply("{\"t\":\"need\",\"id\":" + JSONObject.quote(id) + "}");
+            }, 12000);
+            return;
+        }
         new Thread(() -> {
             DisplayMetrics dm = getResources().getDisplayMetrics();
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -179,10 +187,15 @@ public class EcranActivity extends Activity {
             Bitmap bm = BitmapFactory.decodeFile(f.getPath(), o);
             if (bm == null || !id.equals(showing)) return;
             runOnUiThread(() -> {
+                if (!id.equals(showing)) { bm.recycle(); return; }
                 say(null);
-                img.setAlpha(0f);
+                Bitmap old = current;
+                current = bm;
+                img.animate().cancel();
+                img.setAlpha(0.15f);
                 img.setImageBitmap(bm);
-                img.animate().alpha(1f).setDuration(350).start();
+                img.animate().alpha(1f).setDuration(250).start();
+                if (old != null && old != bm) old.recycle();
             });
         }).start();
     }
