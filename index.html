@@ -242,10 +242,20 @@ $('tracks').onclick=async e=>{const b=e.target.closest('button');if(!b)return;co
    case'ren':{const n=await ask('Renommer le son',{value:t.name,ok:'Renommer'});if(n){t.name=n;save();renderTracks()}break}
    case'del':if(await ask(`Retirer « ${t.name} » ?`,{ok:'Retirer',danger:true})){if(playing&&playing.id===t.id)stop(.3);s.tracks.splice(i,1);delFile(t.file);if(urls.has(t.id)){URL.revokeObjectURL(urls.get(t.id));urls.delete(t.id)}save();renderTracks()}break}};
 $('bAdd').onclick=()=>$('fAudio').click();
-$('fAudio').onchange=async e=>{const s=cur();const fs=[...e.target.files];e.target.value='';busy(`Ajout de ${fs.length} son(s)…`);
-  for(const f of fs){const id=uid();try{await putFile('a'+id,f);s.tracks.push({id,name:clean(f.name),file:'a'+id,loop:false})}catch(err){busy('Plus de place sur la tablette pour ce fichier.',3000)}}
+$('fAudio').onchange=async e=>{const s=cur();const all=[...e.target.files];e.target.value='';const ok=[],bad=[];
+  for(const f of all)(await isAudio(f)?ok:bad).push(f);refuse(bad.map(f=>f.name),'sons');if(!ok.length)return;busy(`Ajout de ${ok.length} son(s)…`);
+  for(const f of ok){const id=uid();try{await putFile('a'+id,f);s.tracks.push({id,name:clean(f.name),file:'a'+id,loop:false})}catch(err){busy('Plus de place sur la tablette pour ce fichier.',3000)}}
   save();renderTracks();await prepUrls();busy()};
 
+/* ---------- vérification des fichiers choisis ---------- */
+async function head(f,n){try{return new Uint8Array(await f.slice(0,n).arrayBuffer())}catch(e){return new Uint8Array(0)}}
+async function isPdf(f){const b=await head(f,1024);const t=String.fromCharCode(...b);return t.includes('%PDF-')}
+async function isAudio(f){const b=await head(f,12);const t=String.fromCharCode(...b);
+  if(/^(ID3|RIFF|OggS|fLaC)/.test(t))return true;            // mp3 étiqueté, wav, ogg, flac
+  if(t.slice(4,8)==='ftyp')return true;                         // m4a, aac en conteneur mp4
+  if(b.length>1&&b[0]===0xFF&&(b[1]&0xE0)===0xE0)return true;   // mp3 ou aac brut
+  return false}
+function refuse(list,kind){if(list.length)ask(list.length>1?`${list.length} fichiers refusés`:'Fichier refusé',{text:(list.length>1?'Ces fichiers ne sont pas des '+kind+' :\n':'Ce fichier n’est pas un '+kind.replace(/s$/,'')+' :\n')+list.join('\n'),ok:'Compris'})}
 /* ---------- moteur audio ---------- */
 let ac=null,master=null,playing=null;const urls=new Map();
 async function prepUrls(){const s=cur();for(const t of s.tracks){if(!urls.has(t.id)){const b=await getFile(t.file);if(b)urls.set(t.id,URL.createObjectURL(b))}}}
@@ -282,7 +292,8 @@ $('tabs').onclick=async e=>{const b=e.target.closest('.tab');if(!b)return;const 
   if(e.target.dataset.x&&editing){if(await ask(`Retirer « ${p.name} » ?`,{ok:'Retirer',danger:true})){s.pdfs=s.pdfs.filter(x=>x!==p);delFile(p.file);if(D&&D.entry===p){s.doc=null;openDoc(null)}save();renderTabs()}return}
   s.doc=p.id;save();openDoc(p)};
 $('bPdf').onclick=$('bPdf2').onclick=()=>$('fPdf').click();
-$('fPdf').onchange=async e=>{const s=cur();const fs=[...e.target.files];e.target.value='';let last=null;if(fs.length)busy('Ajout du PDF…');
+$('fPdf').onchange=async e=>{const s=cur();const all=[...e.target.files];e.target.value='';let last=null;const fs=[],bad=[];
+  for(const f of all)(await isPdf(f)?fs:bad).push(f);refuse(bad.map(f=>f.name),'PDF');if(fs.length)busy('Ajout du PDF…');
   for(const f of fs){const id=uid();try{await putFile('p'+id,f);last={id,name:clean(f.name),file:'p'+id,page:1};s.pdfs.push(last)}catch(err){busy('Impossible d\u2019ajouter ce PDF ('+(err&&err.name||'erreur')+').',4000)}}
   if(last){s.doc=last.id;save();openDoc(last)}};
 

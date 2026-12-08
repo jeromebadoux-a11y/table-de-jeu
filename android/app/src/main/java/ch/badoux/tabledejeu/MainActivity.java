@@ -86,6 +86,12 @@ public class MainActivity extends Activity {
                 // Aucun filtre de type : certains fichiers téléchargés (Dropbox, navigateur) ont un type
                 // générique et seraient grisés, impossibles à toucher. L'application vérifie elle-même.
                 i.setType("*/*");
+                boolean pdf = false;
+                for (String t : p.getAcceptTypes()) if (t != null && t.contains("pdf")) pdf = true;
+                // Les types reconnus, plus le type générique « Fichier » (octet-stream) des fichiers téléchargés.
+                i.putExtra(Intent.EXTRA_MIME_TYPES, pdf
+                    ? new String[]{"application/pdf", "application/x-pdf", "application/octet-stream"}
+                    : new String[]{"audio/*", "application/ogg", "application/octet-stream"});
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(i, FILE_REQUEST); }
                 catch (Exception e) { fileCallback = null; return false; }
