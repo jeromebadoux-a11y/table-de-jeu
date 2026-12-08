@@ -59,6 +59,10 @@ select{width:100%;min-height:46px;background:var(--panel2);border:1px solid var(
 .tp{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #now{font-size:14px;color:var(--mute);min-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vol{display:flex;align-items:center;gap:8px}
+.seek{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.seek span{flex:none;min-width:34px;text-align:center}
+#seek:disabled{opacity:.35}
+#seek::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--gold) var(--p,0%),#33414f var(--p,0%))}
 .vol output{flex:none;width:46px;text-align:right;font-weight:700;color:var(--gold)}
 input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:44px;background:none}
 input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--gold) var(--p,80%),#33414f var(--p,80%))}
@@ -88,6 +92,7 @@ input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;bac
       <button id="edit" aria-pressed="false">Modifier</button>
     </div>
     <div id="now">Aucun son en cours</div>
+    <div class="seek"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Position dans le son" disabled><span id="tDur">0:00</span></div>
     <div class="tp">
       <button id="bPause" title="Pause ou reprise"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg> Pause</button>
       <button id="bStop" title="Arrêt en fondu"><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg> Arrêt</button>
@@ -280,7 +285,15 @@ function onVol(){const v=$('vol').value;$('volO').textContent=v+' %';$('vol').st
   if(master){master.gain.cancelScheduledValues(ac.currentTime);master.gain.setTargetAtTime(volume(),ac.currentTime,.25)}
   S.vol=+v;save()}
 $('vol').oninput=onVol;
-(function tick(){if(playing){const el=playing.el;const row=document.querySelector(`.tr[data-id="${CSS.escape(playing.id)}"] .bar`);if(row&&el.duration)row.style.width=(100*el.currentTime/el.duration)+'%'}requestAnimationFrame(tick)})();
+const fmt=t=>{if(!isFinite(t))return'0:00';t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+let seeking=false;const sk=$('seek');
+sk.addEventListener('pointerdown',()=>seeking=true);
+sk.addEventListener('input',()=>{seeking=true;sk.style.setProperty('--p',sk.value/10+'%');if(playing&&isFinite(playing.el.duration))$('tCur').textContent=fmt(sk.value/1000*playing.el.duration)});
+sk.addEventListener('change',()=>{if(playing&&isFinite(playing.el.duration))playing.el.currentTime=sk.value/1000*playing.el.duration;seeking=false});
+(function tick(){if(playing){const el=playing.el;const d=el.duration;const row=document.querySelector(`.tr[data-id="${CSS.escape(playing.id)}"] .bar`);if(row&&d)row.style.width=(100*el.currentTime/d)+'%';
+  sk.disabled=!isFinite(d);if(!seeking&&isFinite(d)){sk.value=Math.round(1000*el.currentTime/d);sk.style.setProperty('--p',sk.value/10+'%');$('tCur').textContent=fmt(el.currentTime)}$('tDur').textContent=fmt(d)}
+ else if(!sk.disabled||$('tDur').textContent!=='0:00'){sk.disabled=true;sk.value=0;sk.style.setProperty('--p','0%');$('tCur').textContent=$('tDur').textContent='0:00'}
+ requestAnimationFrame(tick)})();
 
 /* ---------- PDF ---------- */
 function waitPdfjs(){return window.pdfjsLib?Promise.resolve():new Promise(r=>{window.addEventListener('pdfjs-ready',r,{once:true});setTimeout(r,8000)})}
