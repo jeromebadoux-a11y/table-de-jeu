@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     private static final String INSTALL_ACTION = "ch.badoux.tabledejeu.INSTALL_STATUS";
     private long lastCheck = 0;
     private boolean asked = false;
+    private Diapo diapo;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -66,6 +67,8 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setSupportZoom(false);
         s.setUserAgentString(s.getUserAgentString() + " TableDeJeuApp/1");
+        diapo = new Diapo(this, web);
+        web.addJavascriptInterface(diapo, "DiapoNative");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -83,15 +86,9 @@ public class MainActivity extends Activity {
                 fileCallback = cb;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                // Aucun filtre de type : certains fichiers téléchargés (Dropbox, navigateur) ont un type
-                // générique et seraient grisés, impossibles à toucher. L'application vérifie elle-même.
                 i.setType("*/*");
-                boolean pdf = false;
-                for (String t : p.getAcceptTypes()) if (t != null && t.contains("pdf")) pdf = true;
-                // Les types reconnus, plus le type générique « Fichier » (octet-stream) des fichiers téléchargés.
-                i.putExtra(Intent.EXTRA_MIME_TYPES, pdf
-                    ? new String[]{"application/pdf", "application/x-pdf", "application/octet-stream"}
-                    : new String[]{"audio/*", "application/ogg", "application/octet-stream"});
+                // Pas de liste de types : Android grise les fichiers dont le type est mal reconnu
+                // (« Fichier »), même quand ce sont de vrais PDF. L'application vérifie le contenu elle-même.
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(i, FILE_REQUEST); }
                 catch (Exception e) { fileCallback = null; return false; }
@@ -220,6 +217,13 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         }
     }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == Perms.REQUEST && diapo != null) diapo.onPermissions(Perms.allGranted(r));
+    }
+
+    @Override protected void onDestroy() { if (diapo != null) diapo.destroy(); super.onDestroy(); }
 
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }

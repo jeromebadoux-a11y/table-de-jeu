@@ -1,0 +1,135 @@
+package ch.badoux.tabledejeu;
+
+import android.app.Activity;
+import android.os.Build;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import com.google.android.gms.nearby.Nearby;
+import com.google.android.gms.nearby.connection.ConnectionInfo;
+import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback;
+import com.google.android.gms.nearby.connection.ConnectionResolution;
+import com.google.android.gms.nearby.connection.ConnectionsClient;
+import com.google.android.gms.nearby.connection.ConnectionsStatusCodes;
+import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo;
+import com.google.android.gms.nearby.connection.DiscoveryOptions;
+import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback;
+import com.google.android.gms.nearby.connection.Payload;
+import com.google.android.gms.nearby.connection.PayloadCallback;
+import com.google.android.gms.nearby.connection.PayloadTransferUpdate;
+import com.google.android.gms.nearby.connection.Strategy;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import org.json.JSONObject;
+
+/** Commande du diaporama depuis la page web (window.DiapoNative). */
+final class Diapo {
+    private final Activity act;
+    private final WebView web;
+    private final ConnectionsClient cc;
+    private String peer = null, peerName = "";
+    private boolean searching = false, wanted = false, connecting = false;
+    private final Set<String> sent = new HashSet<>();
+
+    Diapo(Activity a, WebView w) { act = a; web = w; cc = Nearby.getConnectionsClient(a); }
+
+    private void emit(String t, String extra) {
+        String json = "{\"t\":\"" + t + "\",\"connected\":" + (peer != null) + ",\"searching\":" + searching
+            + ",\"name\":" + JSONObject.quote(peerName) + (extra == null ? "" : "," + extra) + "}";
+        act.runOnUiThread(() -> web.evaluateJavascript("window.diapoEvent&&window.diapoEvent(" + JSONObject.quote(json) + ")", null));
+    }
+
+    @JavascriptInterface public String state() {
+        return "{\"connected\":" + (peer != null) + ",\"searching\":" + searching + ",\"name\":" + JSONObject.quote(peerName) + "}";
+    }
+
+    @JavascriptInterface public void connect() {
+        wanted = true;
+        act.runOnUiThread(() -> { if (Perms.ensure(act)) discover(); });
+    }
+
+    /** Appelé par MainActivity quand les autorisations viennent d'être accordées (ou refusées). */
+    void onPermissions(boolean ok) {
+        if (ok && wanted) discover();
+        else if (!ok) emit("error", "\"msg\":" + JSONObject.quote("Autorisations refusées : « Appareils à proximité » et « Position » sont nécessaires."));
+    }
+
+    private void discover() {
+        if (peer != null || searching) { emit("state", null); return; }
+        searching = true; emit("state", null);
+        DiscoveryOptions o = new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
+        cc.startDiscovery(EcranActivity.SERVICE, found, o).addOnFailureListener(e -> {
+            String m = e.getMessage() == null ? "" : e.getMessage();
+            if (m.contains(String.valueOf(ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING))) return;
+            searching = false;
+            emit("error", "\"msg\":" + JSONObject.quote("Recherche impossible : activez le Bluetooth, le Wi-Fi et la localisation. (" + m + ")"));
+        });
+    }
+
+    private final EndpointDiscoveryCallback found = new EndpointDiscoveryCallback() {
+        @Override public void onEndpointFound(String id, DiscoveredEndpointInfo info) {
+            if (peer != null || connecting || !EcranActivity.SERVICE.equals(info.getServiceId())) return;
+            connecting = true; peerName = info.getEndpointName();
+            cc.requestConnection(Build.MODEL, id, life).addOnFailureListener(e -> { connecting = false; });
+        }
+        @Override public void onEndpointLost(String id) { }
+    };
+
+    private final ConnectionLifecycleCallback life = new ConnectionLifecycleCallback() {
+        @Override public void onConnectionInitiated(String id, ConnectionInfo info) {
+            peerName = info.getEndpointName();
+            cc.acceptConnection(id, new PayloadCallback() {
+                @Override public void onPayloadReceived(String e, Payload p) { }
+                @Override public void onPayloadTransferUpdate(String e, PayloadTransferUpdate u) {
+                    if (u.getStatus() == PayloadTransferUpdate.Status.SUCCESS) emit("progress", "\"pid\":" + u.getPayloadId() + ",\"done\":true");
+                }
+            });
+        }
+        @Override public void onConnectionResult(String id, ConnectionResolution r) {
+            connecting = false;
+            if (r.getStatus().getStatusCode() == ConnectionsStatusCodes.STATUS_OK) {
+                peer = id; sent.clear(); cc.stopDiscovery(); searching = false; emit("state", null);
+            } else emit("state", null);
+        }
+        @Override public void onDisconnected(String id) {
+            peer = null; sent.clear(); emit("state", null);
+            if (wanted) { searching = false; discover(); }   // reconnexion automatique
+        }
+    };
+
+    @JavascriptInterface public void disconnect() {
+        wanted = false;
+        try { cc.stopDiscovery(); cc.stopAllEndpoints(); } catch (Exception ignored) { }
+        peer = null; searching = false; connecting = false; sent.clear(); emit("state", null);
+    }
+
+    @JavascriptInterface public boolean has(String id) { return sent.contains(id); }
+
+    private void bytes(String json) { if (peer != null) cc.sendPayload(peer, Payload.fromBytes(json.getBytes(StandardCharsets.UTF_8))); }
+
+    /** Envoie l'image (JPEG en base64) ; show=true l'affiche dès qu'elle est arrivée. */
+    @JavascriptInterface public boolean send(String id, String b64, boolean show) {
+        if (peer == null) return false;
+        try {
+            File f = new File(act.getCacheDir(), "envoi_" + System.nanoTime() + ".jpg");
+            try (FileOutputStream o = new FileOutputStream(f)) { o.write(Base64.decode(b64, Base64.DEFAULT)); }
+            Payload p = Payload.fromFile(f);
+            bytes("{\"t\":\"img\",\"id\":" + JSONObject.quote(id) + ",\"pid\":" + p.getId() + "}");
+            cc.sendPayload(peer, p);
+            sent.add(id);
+            if (show) bytes("{\"t\":\"show\",\"id\":" + JSONObject.quote(id) + "}");
+            return true;
+        } catch (Exception e) {
+            emit("error", "\"msg\":" + JSONObject.quote("Envoi impossible : " + e.getMessage()));
+            return false;
+        }
+    }
+
+    @JavascriptInterface public void show(String id) { bytes("{\"t\":\"show\",\"id\":" + JSONObject.quote(id) + "}"); }
+    @JavascriptInterface public void black() { bytes("{\"t\":\"black\"}"); }
+
+    void destroy() { try { cc.stopDiscovery(); cc.stopAllEndpoints(); } catch (Exception ignored) { } }
+}

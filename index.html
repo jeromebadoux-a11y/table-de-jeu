@@ -128,6 +128,31 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 .pg .hl div{position:absolute;background:rgba(255,200,0,.38);border-radius:2px}
 .pg .hl div.cur{background:rgba(255,120,0,.55);outline:2px solid #ff7800}
 .pg .num{position:absolute;right:6px;bottom:-22px;font-size:12px;color:var(--mute)}
+#bDia{display:inline-flex;align-items:center;gap:8px}
+#bDia.on{background:var(--gold);color:#111;border-color:var(--gold);font-weight:700}
+#dDot{width:11px;height:11px;border-radius:50%;background:#55606b;flex:none}
+#dDot.ok{background:#4cd47a;box-shadow:0 0 6px #4cd47a}#dDot.wait{background:var(--gold)}
+#dia{display:none;flex:1;flex-direction:column;overflow:hidden;background:#0a0e13}
+.dbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.pill{padding:8px 14px;border-radius:22px;background:var(--panel2);border:1px solid var(--line);font-weight:600}
+.pill.ok{border-color:#4cd47a;color:#9ff0b9}.pill.wait{border-color:var(--gold);color:var(--gold2)}
+.dbody{flex:1;display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:12px;padding:12px;overflow:hidden}
+.dprev{display:flex;flex-direction:column;gap:6px;min-height:0}
+.dprev .lbl{color:var(--mute);font-size:14px}
+.frame{flex:1;min-height:0;background:#000;border:2px solid var(--gold);border-radius:12px;display:grid;place-items:center;overflow:hidden;color:var(--mute)}
+.frame img{max-width:100%;max-height:100%;object-fit:contain}
+#dNowN{font-weight:600;min-height:22px}
+#dGrid{overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-content:start;padding-bottom:20px}
+.th{position:relative;background:var(--panel2);border:2px solid var(--line);border-radius:12px;overflow:hidden;padding:0;min-height:0;display:flex;flex-direction:column;text-align:left}
+.th img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;display:block}
+.th .cap{padding:6px 8px;font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center}
+.th .cap b{color:var(--gold)}
+.th.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.th .snd{position:absolute;top:6px;right:6px;background:#000c;border-radius:8px;padding:2px 8px;font-size:12px}
+.th .ted{display:none;border-top:1px solid var(--line)}
+.editing .th .ted{display:flex}
+.th .ted button{flex:1;border:0;border-radius:0;background:none;min-height:40px}
+.th .ted button+button{border-left:1px solid var(--line)}
 #hello{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute)}
 #hello h2{font:700 30px/1.1 "Source Sans 3",sans-serif;color:var(--ink);margin:0 0 10px}
 #hello p{max-width:520px;margin:0 auto 18px}
@@ -138,9 +163,10 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 <main>
   <div class="tb">
     <div id="tabs"></div>
+    <button id="bDia" title="Diaporama pour les joueurs"><span id="dDot"></span>Diaporama</button>
     <button id="bPdf"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> PDF</button>
   </div>
-  <div class="tb">
+  <div class="tb" id="tb2">
     <div class="grp">
       <button id="zOut" title="Zoom arrière" aria-label="Zoom arrière"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
       <b id="zLbl">100 %</b>
@@ -162,6 +188,20 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
       <button id="bPdf2"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Ouvrir un PDF</button></div></div>
     <div id="busy"></div>
     <div id="upd"><span id="updT"></span><button id="updB">Mettre à jour</button></div>
+  </div>
+  <div id="dia">
+    <div class="dbar">
+      <span id="dSt" class="pill">Non connecté</span>
+      <button id="dCon">Connecter</button>
+      <button id="dBlack">Écran noir</button>
+      <span style="flex:1"></span>
+      <button id="dAdd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Images</button>
+    </div>
+    <div class="dbody">
+      <div class="dprev"><div class="lbl">À l’écran des joueurs</div><div id="dNow" class="frame"></div><div id="dNowN"></div></div>
+      <div id="dGrid"></div>
+    </div>
+    <input id="fImg" type="file" accept="image/*" multiple hidden>
   </div>
   <input id="fPdf" type="file" accept="application/pdf,.pdf" multiple hidden>
 </main>
@@ -217,13 +257,13 @@ function ask(title,{text='',value=null,ok='OK',danger=false}={}){return new Prom
 
 /* ---------- scénarios ---------- */
 function renderScen(){$('scen').innerHTML=S.scen.map(s=>`<option value="${esc(s.id)}"${s.id===S.cur?' selected':''}>${esc(s.name)}</option>`).join('')}
-$('scen').onchange=()=>{S.cur=$('scen').value;save();renderTracks();renderTabs();openDoc(null);prepUrls()};
+$('scen').onchange=()=>{S.cur=$('scen').value;save();renderTracks();renderTabs();openDoc(null);prepUrls();renderDia()};
 $('bNew').onclick=async()=>{const n=await ask('Nouveau scénario',{value:`Scénario ${S.scen.length+1}`,ok:'Créer'});if(!n)return;
   const s={id:uid(),name:n,tracks:[],pdfs:[],doc:null};S.scen.push(s);S.cur=s.id;save();renderScen();renderTracks();renderTabs();openDoc(null)};
 $('bRen').onclick=async()=>{const s=cur();const n=await ask('Renommer le scénario',{value:s.name,ok:'Renommer'});if(!n)return;s.name=n;save();renderScen()};
 $('bDel').onclick=async()=>{const s=cur();if(!await ask(`Supprimer « ${s.name} » ?`,{text:'Ses sons et ses PDF seront effacés de la tablette. Les fichiers d’origine ne sont pas touchés.',ok:'Supprimer',danger:true}))return;
   if(playing&&s.tracks.some(t=>t.id===playing.id))stop(.3);
-  for(const t of s.tracks)delFile(t.file);for(const p of s.pdfs)delFile(p.file);
+  for(const t of s.tracks)delFile(t.file);for(const p of s.pdfs)delFile(p.file);for(const m of s.images||[])delFile(m.file);
   S.scen=S.scen.filter(x=>x!==s);if(!S.scen.length)S.scen.push({id:uid(),name:'Scénario 1',tracks:[],pdfs:[],doc:null});
   S.cur=S.scen[0].id;save();renderScen();renderTracks();renderTabs();openDoc(null)};
 
@@ -260,7 +300,7 @@ async function isAudio(f){const b=await head(f,12);const t=String.fromCharCode(.
   if(t.slice(4,8)==='ftyp')return true;                         // m4a, aac en conteneur mp4
   if(b.length>1&&b[0]===0xFF&&(b[1]&0xE0)===0xE0)return true;   // mp3 ou aac brut
   return false}
-function refuse(list,kind){if(list.length)ask(list.length>1?`${list.length} fichiers refusés`:'Fichier refusé',{text:(list.length>1?'Ces fichiers ne sont pas des '+kind+' :\n':'Ce fichier n’est pas un '+kind.replace(/s$/,'')+' :\n')+list.join('\n'),ok:'Compris'})}
+function refuse(list,kind){const one={sons:'un son',PDF:'un PDF',images:'une image'}[kind]||kind;if(list.length)ask(list.length>1?`${list.length} fichiers refusés`:'Fichier refusé',{text:(list.length>1?'Ces fichiers ne sont pas des '+kind+' :\n':'Ce fichier n\u2019est pas '+one+' :\n')+list.join('\n'),ok:'Compris'})}
 /* ---------- moteur audio ---------- */
 let ac=null,master=null,playing=null;const urls=new Map();
 async function prepUrls(){const s=cur();for(const t of s.tracks){if(!urls.has(t.id)){const b=await getFile(t.file);if(b)urls.set(t.id,URL.createObjectURL(b))}}}
@@ -302,10 +342,10 @@ function getPdfjs(){const p=window.pdfjsLib;if(p&&!p.GlobalWorkerOptions.workerS
 let D=null; // {entry,pdf,pages:[{w,h,div,canvas,task,vp}],scale,text:[]}
 function busy(msg,ms){const b=$('busy');if(!msg){b.style.display='none';return}b.textContent=msg;b.style.display='block';if(ms)setTimeout(()=>{if(b.textContent===msg)b.style.display='none'},ms)}
 function renderTabs(){const s=cur();$('tabs').innerHTML=s.pdfs.map(p=>`<button class="tab${D&&D.entry.id===p.id?' on':''}" data-id="${esc(p.id)}"><span>${esc(p.name)}</span><i data-x="1" aria-label="Retirer">✕</i></button>`).join('')}
-$('tabs').onclick=async e=>{const b=e.target.closest('.tab');if(!b)return;const s=cur();const p=s.pdfs.find(x=>x.id===b.dataset.id);
+$('tabs').onclick=async e=>{const b=e.target.closest('.tab');if(!b)return;if(diaMode)setMode(false);const s=cur();const p=s.pdfs.find(x=>x.id===b.dataset.id);
   if(e.target.dataset.x&&editing){if(await ask(`Retirer « ${p.name} » ?`,{ok:'Retirer',danger:true})){s.pdfs=s.pdfs.filter(x=>x!==p);delFile(p.file);if(D&&D.entry===p){s.doc=null;openDoc(null)}save();renderTabs()}return}
   s.doc=p.id;save();openDoc(p)};
-$('bPdf').onclick=$('bPdf2').onclick=()=>$('fPdf').click();
+$('bPdf').onclick=$('bPdf2').onclick=()=>{setMode(false);$('fPdf').click()};
 $('fPdf').onchange=async e=>{const s=cur();const all=[...e.target.files];e.target.value='';let last=null;const fs=[],bad=[];
   for(const f of all)(await isPdf(f)?fs:bad).push(f);refuse(bad.map(f=>f.name),'PDF');if(fs.length)busy('Ajout du PDF…');
   for(const f of fs){const id=uid();try{await putFile('p'+id,f);last={id,name:clean(f.name),file:'p'+id,page:1};s.pdfs.push(last)}catch(err){busy('Impossible d\u2019ajouter ce PDF ('+(err&&err.name||'erreur')+').',4000)}}
@@ -402,6 +442,60 @@ $('q').oninput=()=>{if(!$('q').value)clearSearch()};
 $('qNext').onclick=()=>{if(norm($('q').value.trim())!==lastQ)search();else step(1)};
 $('qPrev').onclick=()=>{if(norm($('q').value.trim())!==lastQ)search();else step(-1)};
 
+/* ---------- diaporama (seconde tablette) ---------- */
+const NAT=window.DiapoNative||null;
+let diaMode=false,dState={connected:false,searching:false,name:''},onScreen=null,wasConn=false;const sending=new Set(),imgUrls=new Map();
+const imgs=()=>(cur().images||(cur().images=[]));
+function setMode(m){diaMode=m;$('dia').style.display=m?'flex':'none';$('view').style.display=m?'none':'';$('tb2').style.display=m?'none':'';$('bDia').classList.toggle('on',m);if(m){prepImgUrls();renderDia()}}
+$('bDia').onclick=()=>setMode(!diaMode);
+async function prepImgUrls(){let ch=false;for(const m of imgs()){if(!imgUrls.has(m.id)){const b=await getFile(m.file);if(b){imgUrls.set(m.id,URL.createObjectURL(b));ch=true}}}if(ch)renderDia()}
+function renderBar(){const st=$('dSt'),dot=$('dDot');
+  if(!NAT){st.textContent='Disponible seulement dans l’application Android';st.className='pill';$('dCon').style.display='none';$('dBlack').style.display='none';dot.className='';return}
+  st.textContent=dState.connected?'Connecté à '+(dState.name||'la tablette Diaporama'):dState.searching?'Recherche de la tablette Diaporama…':'Non connecté';
+  st.className='pill'+(dState.connected?' ok':dState.searching?' wait':'');dot.className=dState.connected?'ok':dState.searching?'wait':'';
+  $('dCon').textContent=dState.connected?'Déconnecter':dState.searching?'Arrêter la recherche':'Connecter'}
+function renderDia(){renderBar();const L=imgs();
+  const m=L.find(x=>x.id===onScreen);const u=m&&imgUrls.get(m.id);
+  $('dNow').innerHTML=onScreen==='__black'?'<span>Écran noir</span>':u?`<img src="${u}" alt="">`:'<span>Rien d’affiché</span>';
+  $('dNowN').textContent=m?m.name:'';
+  $('dGrid').innerHTML=L.length?L.map((x,i)=>`<div class="th${x.id===onScreen?' on':''}" data-id="${esc(x.id)}"><button class="show" data-a="show" style="all:unset;cursor:pointer;display:block">${imgUrls.get(x.id)?`<img src="${imgUrls.get(x.id)}" alt="">`:'<img alt="">'}</button>
+    <div class="cap"><b>${i+1}</b><span>${esc(x.name)}</span></div>${sending.has(x.id)?'<span class="snd">envoi…</span>':''}
+    <div class="ted"><button data-a="left" aria-label="Avancer">◀</button><button data-a="right" aria-label="Reculer">▶</button><button data-a="ren" aria-label="Renommer">Aa</button><button data-a="del" style="color:var(--red)" aria-label="Retirer">✕</button></div></div>`).join('')
+    :'<div class="empty" style="grid-column:1/-1">Aucune image. Touchez « + Images » pour choisir celles de ce scénario.</div>'}
+function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)})}
+async function jpeg(m){const blob=await getFile(m.file);let bmp;try{bmp=await createImageBitmap(blob)}catch(e){bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=imgUrls.get(m.id)||URL.createObjectURL(blob)})}
+  const w=bmp.width,h=bmp.height,k=Math.min(1,2560/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);g.drawImage(bmp,0,0,c.width,c.height);
+  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));return toB64(out)}
+async function pushImg(m,show){if(NAT.has(m.id)){if(show)NAT.show(m.id);return}
+  sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}sending.delete(m.id);renderDia()}
+async function showImg(m){if(!NAT){ask('Diaporama',{text:'Le diaporama fonctionne uniquement dans l’application Android Table de jeu, avec l’application « Diaporama » ouverte sur la seconde tablette.',ok:'Compris'});return}
+  if(!dState.connected){busy('Pas connecté à la tablette Diaporama : touchez « Connecter ».',3000);return}
+  onScreen=m.id;renderDia();await pushImg(m,true)}
+let preloading=false;async function preload(){if(preloading||!NAT)return;preloading=true;try{for(const m of [...imgs()]){if(!dState.connected)break;if(!NAT.has(m.id))await pushImg(m,false)}}finally{preloading=false}}
+$('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const th=b.closest('.th');const L=imgs();const i=L.findIndex(x=>x.id===th.dataset.id);const m=L[i];
+  switch(b.dataset.a){
+   case'show':if(!editing)showImg(m);break;
+   case'left':if(i>0){L.splice(i-1,0,L.splice(i,1)[0]);save();renderDia()}break;
+   case'right':if(i<L.length-1){L.splice(i+1,0,L.splice(i,1)[0]);save();renderDia()}break;
+   case'ren':{const n=await ask('Renommer l’image',{value:m.name,ok:'Renommer'});if(n){m.name=n;save();renderDia()}break}
+   case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
+$('dAdd').onclick=()=>$('fImg').click();
+$('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';const ok=[],bad=[];
+  for(const f of all){try{const b=await createImageBitmap(f);b.close&&b.close();ok.push(f)}catch(err){bad.push(f.name)}}
+  refuse(bad,'images');if(!ok.length)return;busy(`Ajout de ${ok.length} image(s)…`);
+  for(const f of ok){const id=uid();try{await putFile('i'+id,f);imgs().push({id,name:clean(f.name),file:'i'+id})}catch(err){busy('Impossible d’ajouter '+f.name,3000)}}
+  save();await prepImgUrls();renderDia();busy();if(dState.connected)preload()};
+$('dCon').onclick=()=>{if(!NAT)return;if(dState.connected||dState.searching)NAT.disconnect();else{NAT.connect();dState.searching=true;renderBar()}};
+$('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la tablette Diaporama.',2500);return}NAT.black();onScreen='__black';renderDia()};
+window.diapoEvent=j=>{let e;try{e=JSON.parse(j)}catch(x){return}
+  dState={connected:!!e.connected,searching:!!e.searching,name:e.name||''};
+  if(e.t==='error')busy(e.msg,6000);
+  if(dState.connected&&!wasConn){busy('Connecté à '+(dState.name||'la tablette Diaporama')+'.',2500);preload();const m=imgs().find(x=>x.id===onScreen);if(m)pushImg(m,true)}
+  if(!dState.connected&&wasConn)busy('Connexion au diaporama perdue : reconnexion…',3500);
+  wasConn=dState.connected;renderBar()};
+if(NAT){try{const st=JSON.parse(NAT.state());dState=st;wasConn=st.connected}catch(e){}}
+renderBar();
 /* ---------- écran allumé, redimensionnement ---------- */
 let wl=null;async function wake(){try{if(navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.onrelease=()=>wl=null}}catch(e){}}
 document.addEventListener('pointerdown',wake,{once:false});
@@ -428,7 +522,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
+const NOTES='• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}

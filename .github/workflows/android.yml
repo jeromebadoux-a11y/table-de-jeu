@@ -20,7 +20,18 @@ jobs:
           gradle-version: '8.9'
       - name: Construire l'APK
         working-directory: android
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log; exit ${PIPESTATUS[0]}
+        shell: bash
+      - name: Garder le journal en cas d'échec
+        if: failure()
+        run: |
+          git config user.name "build"; git config user.email "build@localhost"
+          git checkout --orphan build-logs
+          git rm -rf --cached . >/dev/null
+          tail -c 200000 build.log > build-android.log
+          git add build-android.log
+          git commit -m "Journal de construction Android (échec ${{ github.run_number }})"
+          git push -f origin build-logs
       - run: cp android/app/build/outputs/apk/release/app-release.apk table-de-jeu.apk
       - uses: softprops/action-gh-release@v2
         with:
