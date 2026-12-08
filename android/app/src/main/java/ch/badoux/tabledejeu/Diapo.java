@@ -102,6 +102,7 @@ final class Diapo {
                         String t = j.optString("t"), id = j.optString("id");
                         synchronized (Diapo.this) {
                             if ("got".equals(t)) { got.add(id); inflight.remove(id); preloads.remove(id); }
+                            else if ("shown".equals(t)) { emit("shown", "\"id\":" + JSONObject.quote(id)); }
                             else if ("need".equals(t)) { got.remove(id); inflight.remove(id); emit("need", "\"id\":" + JSONObject.quote(id)); }
                         }
                     } catch (Exception ignored) { }

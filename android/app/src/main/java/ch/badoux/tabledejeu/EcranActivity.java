@@ -129,7 +129,7 @@ public class EcranActivity extends Activity {
                     JSONObject j = new JSONObject(new String(p.asBytes(), StandardCharsets.UTF_8));
                     String t = j.optString("t");
                     if ("show".equals(t)) { black = false; showing = j.getString("id"); display(); }
-                    else if ("black".equals(t)) { black = true; showing = null; runOnUiThread(() -> { img.setImageDrawable(null); if (current != null) { current.recycle(); current = null; } say(null); }); }
+                    else if ("black".equals(t)) { black = true; showing = null; reply("{\"t\":\"shown\",\"id\":\"__black\"}"); runOnUiThread(() -> { img.setImageDrawable(null); if (current != null) { current.recycle(); current = null; } say(null); }); }
                 } catch (Exception ignored) { }
             } else if (p.getType() == Payload.Type.STREAM) {
                 // L'image et son identifiant voyagent ensemble : plus de risque de les dissocier.
@@ -196,6 +196,7 @@ public class EcranActivity extends Activity {
                 img.setImageBitmap(bm);
                 img.animate().alpha(1f).setDuration(250).start();
                 if (old != null && old != bm) old.recycle();
+                reply("{\"t\":\"shown\",\"id\":" + JSONObject.quote(id) + "}");
             });
         }).start();
     }
