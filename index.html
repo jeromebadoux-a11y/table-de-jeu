@@ -500,11 +500,17 @@ $('dAdd').onclick=()=>$('fImg').click();
 $('dPrev').onclick=()=>stepImg(-1);$('dNext').onclick=()=>stepImg(1);
 /* glisser sur l'aperçu : image précédente ou suivante */
 function stepImg(d){const L=imgs();if(!L.length)return;let i=L.findIndex(x=>x.id===onScreen);i=i<0?(d>0?0:L.length-1):i+d;if(i<0||i>=L.length){busy(d>0?'Dernière image.':'Première image.',1200);return}showImg(L[i])}
-{let sx=null,sy=0,st=0;const fr=$('dNow');fr.style.touchAction='pan-y';
- fr.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;st=Date.now();try{fr.setPointerCapture(e.pointerId)}catch(x){}});
- fr.addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;
-   if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-st<900)stepImg(dx<0?1:-1)});
- fr.addEventListener('pointercancel',()=>sx=null);
+{let sx=null,sy=0;const fr=$('dNow');fr.style.touchAction='none';
+ const start=(x,y)=>{sx=x;sy=y};
+ const move=(x,y)=>{if(sx===null)return;const dx=x-sx,dy=y-sy;
+   if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3){sx=null;stepImg(dx<0?1:-1)}   // réagit dès le geste, sans attendre le lever du doigt
+   else if(Math.abs(dy)>60)sx=null};
+ fr.addEventListener('touchstart',e=>{const t=e.touches[0];if(e.touches.length===1)start(t.clientX,t.clientY);else sx=null},{passive:true});
+ fr.addEventListener('touchmove',e=>{const t=e.touches[0];move(t.clientX,t.clientY);e.preventDefault()},{passive:false});
+ fr.addEventListener('touchend',()=>sx=null);fr.addEventListener('touchcancel',()=>sx=null);
+ fr.addEventListener('mousedown',e=>start(e.clientX,e.clientY));
+ fr.addEventListener('mousemove',e=>{if(e.buttons)move(e.clientX,e.clientY)});
+ fr.addEventListener('mouseup',()=>sx=null);
  document.addEventListener('keydown',e=>{if(!diaMode||/INPUT|SELECT/.test(document.activeElement.tagName))return;if(e.key==='ArrowRight')stepImg(1);if(e.key==='ArrowLeft')stepImg(-1)})}
 $('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';const ok=[],bad=[];
   for(const f of all){try{const b=await createImageBitmap(f);b.close&&b.close();ok.push(f)}catch(err){bad.push(f.name)}}
