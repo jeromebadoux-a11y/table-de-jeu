@@ -63,6 +63,7 @@ pas de rappels de règles inutiles). Deux tablettes Samsung Android.
 - Images perdues : l'identifiant voyageait séparément du fichier → maintenant dans le même flux.
 - Ordres bloqués derrière le préchargement → préchargement séquentiel + annulation.
 - Fausse confirmation « affichée » → confirmation remise à zéro à chaque demande.
+- Diaporama avec beaucoup d’images : grille écrasée, barres ▲ ▼ ✕ cachées → grid-auto-rows:max-content + min-height:0 (même précaution flex:none pour la liste des sons).
 - Sélecteur Android : impossible d'en sortir (pas de bouton Retour) et limité à Download/Documents → explorateur intégré.
 
 ## Pistes en attente

@@ -41,7 +41,7 @@ select{width:100%;min-height:46px;background:var(--panel2);border:1px solid var(
 .row{display:flex;gap:6px}.row>button{flex:1;padding:0 6px}
 .sc .row>button{font-size:15px;padding:0 4px}
 #tracks{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
-.tr{position:relative;display:flex;flex-wrap:wrap;align-items:stretch;border-radius:12px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.tr{position:relative;flex:none;display:flex;flex-wrap:wrap;align-items:stretch;border-radius:12px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
 .tr .play{flex:1;display:flex;align-items:center;gap:8px;text-align:left;border:0;border-radius:0;background:none;min-height:56px;padding:8px 10px}
 .tr .n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0d1218;color:var(--gold);font:700 14px "Source Sans 3",sans-serif}
 .tr .t{flex:1;font-weight:600;overflow-wrap:anywhere}
@@ -139,7 +139,7 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 #dDiag b{color:var(--gold2)}
 .pill{padding:8px 14px;border-radius:22px;background:var(--panel2);border:1px solid var(--line);font-weight:600}
 .pill.ok{border-color:#4cd47a;color:#9ff0b9}.pill.wait{border-color:var(--gold);color:var(--gold2)}
-.dbody{flex:1;display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:12px;padding:12px;overflow:hidden}
+.dbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;padding:12px;overflow:hidden}
 .dprev{display:flex;flex-direction:column;gap:6px;min-height:0}
 .dprev .lbl{color:var(--mute);font-size:14px}
 .dprev .lbl::after{content:" · glissez pour changer d\2019image";opacity:.8}
@@ -150,7 +150,7 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 .frame img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none;user-select:none;pointer-events:none}
 .frame{user-select:none;-webkit-user-select:none}
 #dNowN{font-weight:600;min-height:22px}
-#dGrid{overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-content:start;padding-bottom:20px}
+#dGrid{overflow-y:auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-auto-rows:max-content;gap:10px;align-content:start;padding-bottom:20px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .th{position:relative;background:var(--panel2);border:2px solid var(--line);border-radius:12px;overflow:hidden;padding:0;min-height:0;display:flex;flex-direction:column;text-align:left}
 .th img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;display:block}
 .th .cap{padding:6px 8px;font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center}
@@ -608,7 +608,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Nouveau : pour ajouter des sons, des PDF ou des images, un explorateur en grands caractères montre tous vos dossiers (Musique, Images, Téléchargements…). Le bouton « Retour à la table » est toujours en haut à droite.\n• Diaporama : les joueurs peuvent glisser sur leur écran pour revoir les images déjà montrées ; votre aperçu indique ce qu\u2019ils regardent, et votre prochain choix reprend la main.\n• Fenêtres plus compactes : le texte défile et les boutons restent toujours visibles.\n';
+const NOTES='• Diaporama : avec beaucoup d\u2019images, la liste défile maintenant jusqu\u2019en bas, et les boutons ◂ ▸ Aa ✕ restent accessibles pour chaque image.\n• Nouveau : pour ajouter des sons, des PDF ou des images, un explorateur en grands caractères montre tous vos dossiers (Musique, Images, Téléchargements…). Le bouton « Retour à la table » est toujours en haut à droite.\n• Diaporama : les joueurs peuvent glisser sur leur écran pour revoir les images déjà montrées ; votre aperçu indique ce qu\u2019ils regardent, et votre prochain choix reprend la main.\n';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
