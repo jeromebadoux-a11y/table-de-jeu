@@ -127,8 +127,8 @@ final class Updater {
             asked = false;
             String why;
             switch (status) {
-                case PackageInstaller.STATUS_FAILURE_ABORTED: why = "installation annulée"; break;
-                case PackageInstaller.STATUS_FAILURE_BLOCKED: why = "installation bloquée par la tablette ou Play Protect"; break;
+                case PackageInstaller.STATUS_FAILURE_ABORTED: why = "installation annulée (sur Samsung, vérifiez que le « Bloqueur automatique » est désactivé : Paramètres > Sécurité et confidentialité)"; break;
+                case PackageInstaller.STATUS_FAILURE_BLOCKED: why = "installation bloquée par la tablette (sur Samsung : « Bloqueur automatique », dans Paramètres > Sécurité et confidentialité) ou par Play Protect"; break;
                 case PackageInstaller.STATUS_FAILURE_CONFLICT: why = "conflit avec la version installée"; break;
                 case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE: why = "fichier incompatible avec cette tablette"; break;
                 case PackageInstaller.STATUS_FAILURE_INVALID: why = "fichier téléchargé invalide"; break;
