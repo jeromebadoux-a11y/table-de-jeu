@@ -70,7 +70,7 @@ public class EcranActivity extends Activity {
         setContentView(root);
         immersive();
         cc = Nearby.getConnectionsClient(this);
-        say("Diaporama\n\nEn attente de la tablette de contrôle…");
+        say("Diaporama\n\nDémarrage…\n\n" + Perms.diag(this));
         if (Perms.ensure(this)) advertise();
     }
 
@@ -78,7 +78,7 @@ public class EcranActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         if (code != Perms.REQUEST) return;
         if (Perms.allGranted(r)) advertise();
-        else say("Diaporama\n\nLes autorisations « Appareils à proximité » et « Position » sont nécessaires.\nAccordez-les dans les paramètres de l'application, puis relancez-la.");
+        else say("Diaporama\n\nAutorisations refusées.\nParamètres > Applications > Diaporama > Autorisations : autorisez « Appareils à proximité » et « Position » (précise), puis relancez l'application.\n\n" + Perms.diag(this));
     }
 
     private void say(String t) { runOnUiThread(() -> { msg.setText(t); msg.setVisibility(t == null ? View.GONE : View.VISIBLE); }); }
@@ -86,18 +86,24 @@ public class EcranActivity extends Activity {
     private void advertise() {
         AdvertisingOptions o = new AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
         cc.startAdvertising(Build.MODEL, SERVICE, life, o)
+            .addOnSuccessListener(v -> { if (peer == null && img.getDrawable() == null) say("Diaporama\n\nVisible sous le nom « " + Build.MODEL + " ».\nEn attente de la tablette de contrôle…\n\n" + Perms.diag(this)); })
             .addOnFailureListener(e -> {
                 if (e.getMessage() != null && e.getMessage().contains(String.valueOf(ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING))) return;
-                say("Diaporama\n\nImpossible de se rendre visible : vérifiez que le Bluetooth, le Wi-Fi et la localisation sont activés.\n(" + e.getMessage() + ")");
+                say("Diaporama\n\nImpossible de se rendre visible :\n" + Perms.code(e) + "\n\n" + Perms.diag(this));
             });
     }
 
     private final ConnectionLifecycleCallback life = new ConnectionLifecycleCallback() {
-        @Override public void onConnectionInitiated(String id, ConnectionInfo info) { cc.acceptConnection(id, payloads); }
+        @Override public void onConnectionInitiated(String id, ConnectionInfo info) {
+            if (img.getDrawable() == null) say("Diaporama\n\nConnexion de « " + info.getEndpointName() + " »…");
+            cc.acceptConnection(id, payloads);
+        }
         @Override public void onConnectionResult(String id, ConnectionResolution res) {
             if (res.getStatus().getStatusCode() == ConnectionsStatusCodes.STATUS_OK) {
                 peer = id; cc.stopAdvertising();
                 if (img.getDrawable() == null && !black) say("Diaporama\n\nConnecté à la tablette de contrôle.");
+            } else if (img.getDrawable() == null) {
+                say("Diaporama\n\nConnexion refusée : " + ConnectionsStatusCodes.getStatusCodeString(res.getStatus().getStatusCode()) + "\nEn attente d'un nouvel essai…");
             }
         }
         @Override public void onDisconnected(String id) {

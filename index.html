@@ -134,6 +134,9 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 #dDot.ok{background:#4cd47a;box-shadow:0 0 6px #4cd47a}#dDot.wait{background:var(--gold)}
 #dia{display:none;flex:1;flex-direction:column;overflow:hidden;background:#0a0e13}
 .dbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+#dDiag{padding:6px 12px;font-size:14px;color:var(--mute);background:#10171e;border-bottom:1px solid var(--line);white-space:pre-line}
+#dDiag:empty{display:none}
+#dDiag b{color:var(--gold2)}
 .pill{padding:8px 14px;border-radius:22px;background:var(--panel2);border:1px solid var(--line);font-weight:600}
 .pill.ok{border-color:#4cd47a;color:#9ff0b9}.pill.wait{border-color:var(--gold);color:var(--gold2)}
 .dbody{flex:1;display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:12px;padding:12px;overflow:hidden}
@@ -197,6 +200,7 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
       <span style="flex:1"></span>
       <button id="dAdd"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Images</button>
     </div>
+    <div id="dDiag"></div>
     <div class="dbody">
       <div class="dprev"><div class="lbl">À l’écran des joueurs</div><div id="dNow" class="frame"></div><div id="dNowN"></div></div>
       <div id="dGrid"></div>
@@ -444,16 +448,17 @@ $('qPrev').onclick=()=>{if(norm($('q').value.trim())!==lastQ)search();else step(
 
 /* ---------- diaporama (seconde tablette) ---------- */
 const NAT=window.DiapoNative||null;
-let diaMode=false,dState={connected:false,searching:false,name:''},onScreen=null,wasConn=false;const sending=new Set(),imgUrls=new Map();
+let diaMode=false,dState={connected:false,searching:false,name:'',detail:'',diag:''},onScreen=null,wasConn=false;const sending=new Set(),imgUrls=new Map();
 const imgs=()=>(cur().images||(cur().images=[]));
 function setMode(m){diaMode=m;$('dia').style.display=m?'flex':'none';$('view').style.display=m?'none':'';$('tb2').style.display=m?'none':'';$('bDia').classList.toggle('on',m);if(m){prepImgUrls();renderDia()}}
-$('bDia').onclick=()=>setMode(!diaMode);
+$('bDia').onclick=()=>{setMode(!diaMode);if(diaMode)refreshDiag()};
 async function prepImgUrls(){let ch=false;for(const m of imgs()){if(!imgUrls.has(m.id)){const b=await getFile(m.file);if(b){imgUrls.set(m.id,URL.createObjectURL(b));ch=true}}}if(ch)renderDia()}
 function renderBar(){const st=$('dSt'),dot=$('dDot');
   if(!NAT){st.textContent='Disponible seulement dans l’application Android';st.className='pill';$('dCon').style.display='none';$('dBlack').style.display='none';dot.className='';return}
   st.textContent=dState.connected?'Connecté à '+(dState.name||'la tablette Diaporama'):dState.searching?'Recherche de la tablette Diaporama…':'Non connecté';
   st.className='pill'+(dState.connected?' ok':dState.searching?' wait':'');dot.className=dState.connected?'ok':dState.searching?'wait':'';
-  $('dCon').textContent=dState.connected?'Déconnecter':dState.searching?'Arrêter la recherche':'Connecter'}
+  $('dCon').textContent=dState.connected?'Déconnecter':dState.searching?'Arrêter la recherche':'Connecter';
+  $('dDiag').innerHTML=dState.connected?'':(dState.detail?'<b>'+esc(dState.detail)+'</b>\n':'')+(dState.diag?esc(dState.diag):'')}
 function renderDia(){renderBar();const L=imgs();
   const m=L.find(x=>x.id===onScreen);const u=m&&imgUrls.get(m.id);
   $('dNow').innerHTML=onScreen==='__black'?'<span>Écran noir</span>':u?`<img src="${u}" alt="">`:'<span>Rien d’affiché</span>';
@@ -470,8 +475,9 @@ async function jpeg(m){const blob=await getFile(m.file);let bmp;try{bmp=await cr
 async function pushImg(m,show){if(NAT.has(m.id)){if(show)NAT.show(m.id);return}
   sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}sending.delete(m.id);renderDia()}
 async function showImg(m){if(!NAT){ask('Diaporama',{text:'Le diaporama fonctionne uniquement dans l’application Android Table de jeu, avec l’application « Diaporama » ouverte sur la seconde tablette.',ok:'Compris'});return}
-  if(!dState.connected){busy('Pas connecté à la tablette Diaporama : touchez « Connecter ».',3000);return}
-  onScreen=m.id;renderDia();await pushImg(m,true)}
+  onScreen=m.id;renderDia();
+  if(!dState.connected){busy('Image prête, mais pas encore affichée chez les joueurs : connectez la tablette Diaporama.',3500);return}
+  await pushImg(m,true)}
 let preloading=false;async function preload(){if(preloading||!NAT)return;preloading=true;try{for(const m of [...imgs()]){if(!dState.connected)break;if(!NAT.has(m.id))await pushImg(m,false)}}finally{preloading=false}}
 $('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const th=b.closest('.th');const L=imgs();const i=L.findIndex(x=>x.id===th.dataset.id);const m=L[i];
   switch(b.dataset.a){
@@ -487,9 +493,11 @@ $('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';con
   for(const f of ok){const id=uid();try{await putFile('i'+id,f);imgs().push({id,name:clean(f.name),file:'i'+id})}catch(err){busy('Impossible d’ajouter '+f.name,3000)}}
   save();await prepImgUrls();renderDia();busy();if(dState.connected)preload()};
 $('dCon').onclick=()=>{if(!NAT)return;if(dState.connected||dState.searching)NAT.disconnect();else{NAT.connect();dState.searching=true;renderBar()}};
+function refreshDiag(){if(NAT&&diaMode&&!dState.connected){try{dState.diag=NAT.diag();renderBar()}catch(e){}}}
+setInterval(refreshDiag,3000);
 $('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la tablette Diaporama.',2500);return}NAT.black();onScreen='__black';renderDia()};
 window.diapoEvent=j=>{let e;try{e=JSON.parse(j)}catch(x){return}
-  dState={connected:!!e.connected,searching:!!e.searching,name:e.name||''};
+  dState={connected:!!e.connected,searching:!!e.searching,name:e.name||'',detail:e.detail||'',diag:e.diag||''};
   if(e.t==='error')busy(e.msg,6000);
   if(dState.connected&&!wasConn){busy('Connecté à '+(dState.name||'la tablette Diaporama')+'.',2500);preload();const m=imgs().find(x=>x.id===onScreen);if(m)pushImg(m,true)}
   if(!dState.connected&&wasConn)busy('Connexion au diaporama perdue : reconnexion…',3500);
@@ -522,7 +530,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
+const NOTES='• Diaporama : l\u2019image choisie s\u2019affiche aussi chez vous sans connexion, et une ligne de diagnostic indique ce qui manque pour se connecter.\n• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}

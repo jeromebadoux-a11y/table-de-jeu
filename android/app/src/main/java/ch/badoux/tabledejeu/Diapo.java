@@ -30,7 +30,7 @@ final class Diapo {
     private final Activity act;
     private final WebView web;
     private final ConnectionsClient cc;
-    private String peer = null, peerName = "";
+    private String peer = null, peerName = "", detail = "";
     private boolean searching = false, wanted = false, connecting = false;
     private final Set<String> sent = new HashSet<>();
 
@@ -38,13 +38,16 @@ final class Diapo {
 
     private void emit(String t, String extra) {
         String json = "{\"t\":\"" + t + "\",\"connected\":" + (peer != null) + ",\"searching\":" + searching
-            + ",\"name\":" + JSONObject.quote(peerName) + (extra == null ? "" : "," + extra) + "}";
+            + ",\"name\":" + JSONObject.quote(peerName) + ",\"detail\":" + JSONObject.quote(detail)
+            + ",\"diag\":" + JSONObject.quote(Perms.diag(act)) + (extra == null ? "" : "," + extra) + "}";
         act.runOnUiThread(() -> web.evaluateJavascript("window.diapoEvent&&window.diapoEvent(" + JSONObject.quote(json) + ")", null));
     }
 
     @JavascriptInterface public String state() {
-        return "{\"connected\":" + (peer != null) + ",\"searching\":" + searching + ",\"name\":" + JSONObject.quote(peerName) + "}";
+        return "{\"connected\":" + (peer != null) + ",\"searching\":" + searching + ",\"name\":" + JSONObject.quote(peerName)
+            + ",\"detail\":" + JSONObject.quote(detail) + ",\"diag\":" + JSONObject.quote(Perms.diag(act)) + "}";
     }
+    @JavascriptInterface public String diag() { return Perms.diag(act); }
 
     @JavascriptInterface public void connect() {
         wanted = true;
@@ -54,18 +57,19 @@ final class Diapo {
     /** Appelé par MainActivity quand les autorisations viennent d'être accordées (ou refusées). */
     void onPermissions(boolean ok) {
         if (ok && wanted) discover();
-        else if (!ok) emit("error", "\"msg\":" + JSONObject.quote("Autorisations refusées : « Appareils à proximité » et « Position » sont nécessaires."));
+        else if (!ok) { wanted = false; detail = "Autorisations refusées. Dans Paramètres > Applications > Table de jeu > Autorisations, autorisez « Appareils à proximité » et « Position » (précise)."; emit("state", null); }
     }
 
     private void discover() {
         if (peer != null || searching) { emit("state", null); return; }
-        searching = true; emit("state", null);
+        searching = true; detail = "Recherche en cours… aucune tablette Diaporama trouvée pour l'instant."; emit("state", null);
         DiscoveryOptions o = new DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build();
         cc.startDiscovery(EcranActivity.SERVICE, found, o).addOnFailureListener(e -> {
             String m = e.getMessage() == null ? "" : e.getMessage();
             if (m.contains(String.valueOf(ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING))) return;
             searching = false;
-            emit("error", "\"msg\":" + JSONObject.quote("Recherche impossible : activez le Bluetooth, le Wi-Fi et la localisation. (" + m + ")"));
+            detail = "La recherche n'a pas pu démarrer : " + Perms.code(e);
+            emit("state", null);
         });
     }
 
@@ -73,7 +77,10 @@ final class Diapo {
         @Override public void onEndpointFound(String id, DiscoveredEndpointInfo info) {
             if (peer != null || connecting || !EcranActivity.SERVICE.equals(info.getServiceId())) return;
             connecting = true; peerName = info.getEndpointName();
-            cc.requestConnection(Build.MODEL, id, life).addOnFailureListener(e -> { connecting = false; });
+            detail = "Tablette trouvée : « " + peerName + " ». Connexion…"; emit("state", null);
+            cc.requestConnection(Build.MODEL, id, life).addOnFailureListener(e -> {
+                connecting = false; detail = "La connexion à « " + peerName + " » a échoué : " + Perms.code(e) + ". Nouvel essai automatique…"; emit("state", null);
+            });
         }
         @Override public void onEndpointLost(String id) { }
     };
@@ -91,8 +98,8 @@ final class Diapo {
         @Override public void onConnectionResult(String id, ConnectionResolution r) {
             connecting = false;
             if (r.getStatus().getStatusCode() == ConnectionsStatusCodes.STATUS_OK) {
-                peer = id; sent.clear(); cc.stopDiscovery(); searching = false; emit("state", null);
-            } else emit("state", null);
+                peer = id; sent.clear(); cc.stopDiscovery(); searching = false; detail = ""; emit("state", null);
+            } else { detail = "Connexion refusée : " + ConnectionsStatusCodes.getStatusCodeString(r.getStatus().getStatusCode()); emit("state", null); }
         }
         @Override public void onDisconnected(String id) {
             peer = null; sent.clear(); emit("state", null);
@@ -103,7 +110,7 @@ final class Diapo {
     @JavascriptInterface public void disconnect() {
         wanted = false;
         try { cc.stopDiscovery(); cc.stopAllEndpoints(); } catch (Exception ignored) { }
-        peer = null; searching = false; connecting = false; sent.clear(); emit("state", null);
+        peer = null; searching = false; connecting = false; sent.clear(); detail = ""; emit("state", null);
     }
 
     @JavascriptInterface public boolean has(String id) { return sent.contains(id); }
