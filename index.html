@@ -72,7 +72,7 @@ input[type=range]::-moz-range-progress{height:10px;border-radius:5px;background:
 input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:var(--gold2);border:3px solid #111}
 .on-ed{display:none;align-items:center;justify-content:center}.editing .on-ed{display:inline-flex}
 #edit[aria-pressed=true]{background:var(--gold);color:#111;border-color:var(--gold)}
-#store{font-size:12.5px;color:var(--mute);text-align:center}
+#store{font-size:12.5px;color:var(--mute);text-align:center;cursor:pointer;padding:4px 0}
 </style>
 <div id="app">
 <aside id="side">
@@ -267,7 +267,8 @@ async function prepUrls(){const s=cur();for(const t of s.tracks){if(!urls.has(t.
 function ensureAudio(){if(ac)return;const C=window.AudioContext||window.webkitAudioContext;ac=new C();master=ac.createGain();master.gain.value=volume();master.connect(ac.destination);
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}}
 const volume=()=>{const v=$('vol').value/100;return v*v};
-function play(t){ensureAudio();try{ac.resume()}catch(e){}
+function play(t){if(playing&&playing.id===t.id){stop(1.5);return}
+  ensureAudio();try{ac.resume()}catch(e){}
   const url=urls.get(t.id);if(!url){busy('Son encore en préparation, réessayez.',2000);prepUrls();return}
   if(playing)stop(.6);
   const el=new Audio();el.src=url;el.loop=!!t.loop;el.preload='auto';
@@ -432,10 +433,17 @@ if('serviceWorker' in navigator){
   let had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;showVersion();return}applyUpdate()});
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
-    const chk=()=>{if(navigator.onLine)reg.update().catch(()=>{})};
-    setInterval(chk,15*60*1000);
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});
-    window.addEventListener('online',chk);
+    let lastChk=Date.now();
+    const chk=(force)=>{if(!navigator.onLine&&!force)return Promise.resolve();lastChk=Date.now();return reg.update()};
+    window.forceUpdateCheck=()=>chk(true);
+    setInterval(()=>chk().catch(()=>{}),10*60*1000);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk().catch(()=>{})});
+    window.addEventListener('focus',()=>chk().catch(()=>{}));
+    window.addEventListener('pageshow',()=>chk().catch(()=>{}));
+    window.addEventListener('online',()=>chk().catch(()=>{}));
+    document.addEventListener('pointerdown',()=>{if(Date.now()-lastChk>2*60*1000)chk().catch(()=>{})},{passive:true});
+    $('store').onclick=async()=>{busy('Recherche d\u2019une mise à jour…');try{await chk(true);
+      setTimeout(()=>{if(!reg.installing&&!reg.waiting)busy('L\u2019application est à jour.',2500)},2500)}catch(e){busy('Pas de connexion : impossible de vérifier.',3000)}};
     return navigator.serviceWorker.ready}).then(()=>{offline=' · prêt hors ligne';showStore();showVersion()})
    .catch(()=>{offline=' · hors ligne indisponible';showStore()})}
 
