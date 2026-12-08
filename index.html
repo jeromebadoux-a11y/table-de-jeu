@@ -143,6 +143,9 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 .dprev{display:flex;flex-direction:column;gap:6px;min-height:0}
 .dprev .lbl{color:var(--mute);font-size:14px}
 .dprev .lbl::after{content:" · glissez pour changer d\2019image";opacity:.8}
+.fwrap{position:relative;flex:1;min-height:0;display:flex}
+.fwrap .nav{position:absolute;top:50%;transform:translateY(-50%);width:56px;height:84px;border-radius:12px;background:#000a;border:1px solid #fff3;color:#fff;font-size:44px;line-height:1;padding:0}
+.fwrap .prev{left:8px}.fwrap .next{right:8px}
 .frame{flex:1;min-height:0;background:#000;border:2px solid var(--gold);border-radius:12px;display:grid;place-items:center;overflow:hidden;color:var(--mute)}
 .frame img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none;user-select:none;pointer-events:none}
 .frame{user-select:none;-webkit-user-select:none}
@@ -204,7 +207,7 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
     </div>
     <div id="dDiag"></div>
     <div class="dbody">
-      <div class="dprev"><div class="lbl">À l’écran des joueurs</div><div id="dNow" class="frame"></div><div id="dNowN"></div></div>
+      <div class="dprev"><div class="lbl">À l’écran des joueurs</div><div class="fwrap"><div id="dNow" class="frame"></div><button class="nav prev" id="dPrev" aria-label="Image précédente">‹</button><button class="nav next" id="dNext" aria-label="Image suivante">›</button></div><div id="dNowN"></div></div>
       <div id="dGrid"></div>
     </div>
     <input id="fImg" type="file" accept="image/*" multiple hidden>
@@ -452,7 +455,8 @@ $('qPrev').onclick=()=>{if(norm($('q').value.trim())!==lastQ)search();else step(
 const NAT=window.DiapoNative||null;
 let diaMode=false,dState={connected:false,searching:false,name:'',detail:'',diag:''},onScreen=null,wasConn=false;const sending=new Set(),imgUrls=new Map();
 const imgs=()=>(cur().images||(cur().images=[]));
-function setMode(m){diaMode=m;$('dia').style.display=m?'flex':'none';$('view').style.display=m?'none':'';$('tb2').style.display=m?'none':'';$('bDia').classList.toggle('on',m);if(m){prepImgUrls();renderDia()}}
+let prepping=false;async function prepJpegs(){if(prepping)return;prepping=true;try{for(const x of [...imgs()]){try{await jpeg(x)}catch(e){}}}finally{prepping=false}}
+function setMode(m){if(m)setTimeout(prepJpegs,50);diaMode=m;$('dia').style.display=m?'flex':'none';$('view').style.display=m?'none':'';$('tb2').style.display=m?'none':'';$('bDia').classList.toggle('on',m);if(m){prepImgUrls();renderDia()}}
 $('bDia').onclick=()=>{setMode(!diaMode);if(diaMode)refreshDiag()};
 async function prepImgUrls(){let ch=false;for(const m of imgs()){if(!imgUrls.has(m.id)){const b=await getFile(m.file);if(b){imgUrls.set(m.id,URL.createObjectURL(b));ch=true}}}if(ch)renderDia()}
 function renderBar(){const st=$('dSt'),dot=$('dDot');
@@ -470,25 +474,30 @@ function renderDia(){renderBar();const L=imgs();
     <div class="ted"><button data-a="left" aria-label="Avancer">◀</button><button data-a="right" aria-label="Reculer">▶</button><button data-a="ren" aria-label="Renommer">Aa</button><button data-a="del" style="color:var(--red)" aria-label="Retirer">✕</button></div></div>`).join('')
     :'<div class="empty" style="grid-column:1/-1">Aucune image. Touchez « + Images » pour choisir celles de ce scénario.</div>'}
 function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)})}
-async function jpeg(m){const blob=await getFile(m.file);let bmp;try{bmp=await createImageBitmap(blob)}catch(e){bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=imgUrls.get(m.id)||URL.createObjectURL(blob)})}
-  const w=bmp.width,h=bmp.height,k=Math.min(1,2560/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+async function jpeg(m){const ck='j'+m.id;try{const c=await getFile(ck);if(c)return toB64(c)}catch(e){}
+  const blob=await getFile(m.file);let bmp;try{bmp=await createImageBitmap(blob)}catch(e){bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=imgUrls.get(m.id)||URL.createObjectURL(blob)})}
+  const w=bmp.width,h=bmp.height,k=Math.min(1,1920/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
   const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);g.drawImage(bmp,0,0,c.width,c.height);
-  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.88));return toB64(out)}
+  const out=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));try{await putFile(ck,out)}catch(e){}return toB64(out)}
+let urgent=0;
 async function pushImg(m,show){if(NAT.has(m.id)){if(show)NAT.show(m.id);return}
-  sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}sending.delete(m.id);renderDia()}
+  if(show)urgent++;
+  sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}if(show)setTimeout(()=>urgent--,1500);sending.delete(m.id);renderDia()}
 async function showImg(m){if(!NAT){ask('Diaporama',{text:'Le diaporama fonctionne uniquement dans l’application Android Table de jeu, avec l’application « Diaporama » ouverte sur la seconde tablette.',ok:'Compris'});return}
   onScreen=m.id;renderDia();
   if(!dState.connected){busy('Image prête, mais pas encore affichée chez les joueurs : connectez la tablette Diaporama.',3500);return}
   await pushImg(m,true)}
-let preloading=false;async function preload(){if(preloading||!NAT)return;preloading=true;try{for(const m of [...imgs()]){if(!dState.connected)break;if(!NAT.has(m.id))await pushImg(m,false)}}finally{preloading=false}}
+const nap=t=>new Promise(r=>setTimeout(r,t));
+let preloading=false;async function preload(){if(preloading||!NAT)return;preloading=true;try{await nap(1500);for(const m of [...imgs()]){if(!dState.connected)break;while(urgent>0)await nap(300);if(!NAT.has(m.id)){await pushImg(m,false);await nap(700)}}}finally{preloading=false}}
 $('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const th=b.closest('.th');const L=imgs();const i=L.findIndex(x=>x.id===th.dataset.id);const m=L[i];
   switch(b.dataset.a){
    case'show':if(!editing)showImg(m);break;
    case'left':if(i>0){L.splice(i-1,0,L.splice(i,1)[0]);save();renderDia()}break;
    case'right':if(i<L.length-1){L.splice(i+1,0,L.splice(i,1)[0]);save();renderDia()}break;
    case'ren':{const n=await ask('Renommer l’image',{value:m.name,ok:'Renommer'});if(n){m.name=n;save();renderDia()}break}
-   case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
+   case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);delFile('j'+m.id);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
 $('dAdd').onclick=()=>$('fImg').click();
+$('dPrev').onclick=()=>stepImg(-1);$('dNext').onclick=()=>stepImg(1);
 /* glisser sur l'aperçu : image précédente ou suivante */
 function stepImg(d){const L=imgs();if(!L.length)return;let i=L.findIndex(x=>x.id===onScreen);i=i<0?(d>0?0:L.length-1):i+d;if(i<0||i>=L.length){busy(d>0?'Dernière image.':'Première image.',1200);return}showImg(L[i])}
 {let sx=null,sy=0,st=0;const fr=$('dNow');fr.style.touchAction='pan-y';
@@ -501,7 +510,7 @@ $('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';con
   for(const f of all){try{const b=await createImageBitmap(f);b.close&&b.close();ok.push(f)}catch(err){bad.push(f.name)}}
   refuse(bad,'images');if(!ok.length)return;busy(`Ajout de ${ok.length} image(s)…`);
   for(const f of ok){const id=uid();try{await putFile('i'+id,f);imgs().push({id,name:clean(f.name),file:'i'+id})}catch(err){busy('Impossible d’ajouter '+f.name,3000)}}
-  save();await prepImgUrls();renderDia();busy();if(dState.connected)preload()};
+  save();await prepImgUrls();renderDia();busy();prepJpegs();if(dState.connected)preload()};
 $('dCon').onclick=()=>{if(!NAT)return;if(dState.connected||dState.searching)NAT.disconnect();else{NAT.connect();dState.searching=true;renderBar()}};
 function refreshDiag(){if(NAT&&diaMode&&!dState.connected){try{dState.diag=NAT.diag();renderBar()}catch(e){}}}
 setInterval(refreshDiag,3000);
@@ -540,7 +549,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Diaporama : glissez le doigt sur l\u2019aperçu vers la gauche pour l\u2019image suivante, vers la droite pour la précédente.\n• Diaporama : l\u2019image choisie s\u2019affiche aussi chez vous sans connexion, et une ligne de diagnostic indique ce qui manque pour se connecter.\n• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
+const NOTES='• Diaporama plus rapide : images allégées et préparées à l\u2019avance, priorité à l\u2019image demandée.\n• Diaporama : flèches ‹ › sur l\u2019aperçu pour changer d\u2019image.\n• Diaporama : glissez le doigt sur l\u2019aperçu vers la gauche pour l\u2019image suivante, vers la droite pour la précédente.\n• Diaporama : l\u2019image choisie s\u2019affiche aussi chez vous sans connexion, et une ligne de diagnostic indique ce qui manque pour se connecter.\n• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
