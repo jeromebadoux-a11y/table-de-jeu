@@ -98,11 +98,24 @@ final class Updater {
                     session.commit(p.getIntentSender());
                 }
             } catch (Exception e) {
-                act.runOnUiThread(() -> { asked = false; Toast.makeText(act, "La mise à jour n'a pas pu être téléchargée.", Toast.LENGTH_LONG).show(); });
+                act.runOnUiThread(() -> { asked = false; fallback("La mise à jour n'a pas pu être téléchargée (" + e.getMessage() + ")."); });
             }
         }).start();
     }
     private boolean pendingInstall = false;
+
+    /** Si l'installation intégrée échoue : proposer le téléchargement par le navigateur (méthode manuelle). */
+    private void fallback(String msg) {
+        if (act.isFinishing()) return;
+        new AlertDialog.Builder(act)
+            .setTitle("Mise à jour")
+            .setMessage(msg + "\n\nVous pouvez la télécharger avec le navigateur, puis ouvrir le fichier pour l'installer.")
+            .setPositiveButton("Télécharger", (d, w) -> {
+                try { act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))); } catch (Exception ignored) { }
+            })
+            .setNegativeButton("Fermer", null)
+            .show();
+    }
 
     void handleIntent(Intent i) {
         if (i == null || !INSTALL_ACTION.equals(i.getAction())) return;
@@ -112,7 +125,18 @@ final class Updater {
             if (confirm != null) act.startActivity(confirm);
         } else if (status != PackageInstaller.STATUS_SUCCESS && status != -999) {
             asked = false;
-            Toast.makeText(act, "Mise à jour annulée.", Toast.LENGTH_LONG).show();
+            String why;
+            switch (status) {
+                case PackageInstaller.STATUS_FAILURE_ABORTED: why = "installation annulée"; break;
+                case PackageInstaller.STATUS_FAILURE_BLOCKED: why = "installation bloquée par la tablette ou Play Protect"; break;
+                case PackageInstaller.STATUS_FAILURE_CONFLICT: why = "conflit avec la version installée"; break;
+                case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE: why = "fichier incompatible avec cette tablette"; break;
+                case PackageInstaller.STATUS_FAILURE_INVALID: why = "fichier téléchargé invalide"; break;
+                case PackageInstaller.STATUS_FAILURE_STORAGE: why = "pas assez de place"; break;
+                default: why = "échec (" + status + ")";
+            }
+            String detail = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            fallback("La mise à jour n'a pas abouti : " + why + (detail != null ? "\n\n" + detail : "") + ".");
         }
     }
 

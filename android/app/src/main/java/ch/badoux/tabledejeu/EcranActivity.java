@@ -72,6 +72,7 @@ public class EcranActivity extends Activity {
         cc = Nearby.getConnectionsClient(this);
         say("Diaporama\n\nDémarrage…\n\n" + Perms.diag(this));
         if (Perms.ensure(this)) advertise();
+        updater.handleIntent(getIntent());
     }
 
     @Override
