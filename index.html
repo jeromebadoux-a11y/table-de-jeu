@@ -463,7 +463,7 @@ $('bDia').onclick=()=>{setMode(!diaMode);if(diaMode)refreshDiag()};
 async function prepImgUrls(){let ch=false;for(const m of imgs()){if(!imgUrls.has(m.id)){const b=await getFile(m.file);if(b){imgUrls.set(m.id,URL.createObjectURL(b));ch=true}}}if(ch)renderDia()}
 function renderBar(){const st=$('dSt'),dot=$('dDot');
   if(!NAT){st.textContent='Disponible seulement dans l’application Android';st.className='pill';$('dCon').style.display='none';$('dBlack').style.display='none';dot.className='';return}
-  st.textContent=dState.connected?'Connecté à '+(dState.name||'la tablette Diaporama'):dState.searching?'Recherche de la tablette Diaporama…':'Non connecté';
+  st.textContent=dState.connected?'Connecté à '+(dState.name||'la tablette Diaporama')+(dState.link?' · '+dState.link:''):dState.searching?'Recherche de la tablette Diaporama…':'Non connecté';
   st.className='pill'+(dState.connected?' ok':dState.searching?' wait':'');dot.className=dState.connected?'ok':dState.searching?'wait':'';
   $('dCon').textContent=dState.connected?'Déconnecter':dState.searching?'Arrêter la recherche':'Connecter';
   $('dDiag').innerHTML=dState.connected?'':(dState.detail?'<b>'+esc(dState.detail)+'</b>\n':'')+(dState.diag?esc(dState.diag):'')}
@@ -524,7 +524,7 @@ function refreshDiag(){if(NAT&&diaMode&&!dState.connected){try{dState.diag=NAT.d
 setInterval(refreshDiag,3000);
 $('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la tablette Diaporama.',2500);return}NAT.black();onScreen='__black';renderDia()};
 window.diapoEvent=j=>{let e;try{e=JSON.parse(j)}catch(x){return}
-  dState={connected:!!e.connected,searching:!!e.searching,name:e.name||'',detail:e.detail||'',diag:e.diag||''};
+  dState={connected:!!e.connected,searching:!!e.searching,name:e.name||'',detail:e.detail||'',diag:e.diag||'',link:e.link||''};
   if(e.t==='error')busy(e.msg,6000);
   if(e.t==='need'){const m=imgs().find(x=>x.id===e.id);if(m)pushImg(m,m.id===onScreen)}
   if(dState.connected&&!wasConn){busy('Connecté à '+(dState.name||'la tablette Diaporama')+'.',2500);preload();const m=imgs().find(x=>x.id===onScreen);if(m)pushImg(m,true)}

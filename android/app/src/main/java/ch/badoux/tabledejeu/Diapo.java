@@ -6,6 +6,7 @@ import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import com.google.android.gms.nearby.Nearby;
+import com.google.android.gms.nearby.connection.BandwidthInfo;
 import com.google.android.gms.nearby.connection.ConnectionInfo;
 import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback;
 import com.google.android.gms.nearby.connection.ConnectionResolution;
@@ -33,7 +34,7 @@ final class Diapo {
     private final Activity act;
     private final WebView web;
     private final ConnectionsClient cc;
-    private String peer = null, peerName = "", detail = "";
+    private String peer = null, peerName = "", detail = "", link = "";
     private boolean searching = false, wanted = false, connecting = false;
     private final Set<String> got = new HashSet<>();              // images confirmées par la tablette Diaporama
     private final Map<String, Long> inflight = new HashMap<>();    // en cours d'envoi
@@ -42,7 +43,7 @@ final class Diapo {
 
     private void emit(String t, String extra) {
         String json = "{\"t\":\"" + t + "\",\"connected\":" + (peer != null) + ",\"searching\":" + searching
-            + ",\"name\":" + JSONObject.quote(peerName) + ",\"detail\":" + JSONObject.quote(detail)
+            + ",\"name\":" + JSONObject.quote(peerName) + ",\"detail\":" + JSONObject.quote(detail) + ",\"link\":" + JSONObject.quote(link)
             + ",\"diag\":" + JSONObject.quote(Perms.diag(act)) + (extra == null ? "" : "," + extra) + "}";
         act.runOnUiThread(() -> web.evaluateJavascript("window.diapoEvent&&window.diapoEvent(" + JSONObject.quote(json) + ")", null));
     }
@@ -113,7 +114,13 @@ final class Diapo {
                 peer = id; clearSent(); cc.stopDiscovery(); searching = false; detail = ""; emit("state", null);
             } else { detail = "Connexion refusée : " + ConnectionsStatusCodes.getStatusCodeString(r.getStatus().getStatusCode()); emit("state", null); }
         }
+        @Override public void onBandwidthChanged(String id, BandwidthInfo b) {
+            int q = b.getQuality();
+            link = q == BandwidthInfo.Quality.HIGH ? "liaison rapide (Wi-Fi direct)" : q == BandwidthInfo.Quality.MEDIUM ? "liaison moyenne" : "liaison lente (Bluetooth seul)";
+            emit("state", null);
+        }
         @Override public void onDisconnected(String id) {
+            link = "";
             peer = null; clearSent(); emit("state", null);
             if (wanted) { searching = false; discover(); }   // reconnexion automatique
         }
