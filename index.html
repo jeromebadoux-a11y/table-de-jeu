@@ -424,11 +424,14 @@ let rT=0,lastW=0;const ro=new ResizeObserver(()=>{clearTimeout(rT);rT=setTimeout
 let pendingReload=false;
 function updBox(msg,btn){$('updT').textContent=msg;$('updB').style.display=btn?'':'none';$('upd').style.display='flex'}
 $('updB').onclick=()=>location.reload();
-try{if(sessionStorage.getItem('tj-updated')){sessionStorage.removeItem('tj-updated');setTimeout(()=>busy('Application mise à jour.',3500),600)}}catch(e){}
+
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(k){offline=' · prêt hors ligne · version '+k.slice(13);showStore()}}catch(e){}}
+const NOTES='• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
+async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
+  let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
+  if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
 if('serviceWorker' in navigator){
   let had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;showVersion();return}applyUpdate()});
