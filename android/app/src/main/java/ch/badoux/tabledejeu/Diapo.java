@@ -103,6 +103,7 @@ final class Diapo {
                         synchronized (Diapo.this) {
                             if ("got".equals(t)) { got.add(id); inflight.remove(id); preloads.remove(id); }
                             else if ("shown".equals(t)) { emit("shown", "\"id\":" + JSONObject.quote(id)); }
+                            else if ("peek".equals(t)) { emit("peek", "\"id\":" + JSONObject.quote(id)); }
                             else if ("need".equals(t)) { got.remove(id); inflight.remove(id); emit("need", "\"id\":" + JSONObject.quote(id)); }
                         }
                     } catch (Exception ignored) { }

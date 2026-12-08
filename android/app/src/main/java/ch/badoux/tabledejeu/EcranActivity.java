@@ -32,7 +32,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -52,6 +54,8 @@ public class EcranActivity extends Activity {
     private boolean black = false;
     private final Set<String> receiving = Collections.synchronizedSet(new HashSet<>());
     private Bitmap current = null;
+    private final List<String> history = new ArrayList<>();   // images déjà affichées par le MJ, dans l'ordre
+    private boolean byPlayer = false;                          // affichage demandé par un glissement des joueurs
 
     @Override
     protected void onCreate(Bundle b) {
@@ -71,6 +75,19 @@ public class EcranActivity extends Activity {
         msg.setPadding(60, 60, 60, 60);
         root.addView(msg, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        root.setOnTouchListener(new View.OnTouchListener() {
+            float sx, sy; boolean done;
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN: sx = e.getX(); sy = e.getY(); done = false; return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        float dx = e.getX() - sx, dy = e.getY() - sy;
+                        if (!done && Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.3) { done = true; swipe(dx < 0 ? 1 : -1); }
+                        return true;
+                    default: return true;
+                }
+            }
+        });
         immersive();
         cc = Nearby.getConnectionsClient(this);
         say("Diaporama\n\nDémarrage…\n\n" + Perms.diag(this));
@@ -128,7 +145,7 @@ public class EcranActivity extends Activity {
                 try {
                     JSONObject j = new JSONObject(new String(p.asBytes(), StandardCharsets.UTF_8));
                     String t = j.optString("t");
-                    if ("show".equals(t)) { black = false; showing = j.getString("id"); display(); }
+                    if ("show".equals(t)) { black = false; byPlayer = false; showing = j.getString("id"); display(); }
                     else if ("black".equals(t)) { black = true; showing = null; reply("{\"t\":\"shown\",\"id\":\"__black\"}"); runOnUiThread(() -> { img.setImageDrawable(null); if (current != null) { current.recycle(); current = null; } say(null); }); }
                 } catch (Exception ignored) { }
             } else if (p.getType() == Payload.Type.STREAM) {
@@ -161,6 +178,18 @@ public class EcranActivity extends Activity {
     }
 
     private File fileFor(String id) { return new File(getCacheDir(), "diapo_" + id.replaceAll("[^A-Za-z0-9_-]", "_")); }
+
+    /** Les joueurs passent d'une image déjà montrée par le MJ à l'autre. */
+    private void swipe(int dir) {
+        if (black || showing == null || history.isEmpty()) return;
+        int i = history.indexOf(showing);
+        if (i < 0) return;
+        int n = i + dir;
+        if (n < 0 || n >= history.size()) return;
+        byPlayer = true;
+        showing = history.get(n);
+        display();
+    }
 
     private void display() {
         String id = showing;
@@ -196,7 +225,11 @@ public class EcranActivity extends Activity {
                 img.setImageBitmap(bm);
                 img.animate().alpha(1f).setDuration(250).start();
                 if (old != null && old != bm) old.recycle();
-                reply("{\"t\":\"shown\",\"id\":" + JSONObject.quote(id) + "}");
+                if (byPlayer) reply("{\"t\":\"peek\",\"id\":" + JSONObject.quote(id) + "}");
+                else {
+                    if (!history.contains(id)) history.add(id);
+                    reply("{\"t\":\"shown\",\"id\":" + JSONObject.quote(id) + "}");
+                }
             });
         }).start();
     }
