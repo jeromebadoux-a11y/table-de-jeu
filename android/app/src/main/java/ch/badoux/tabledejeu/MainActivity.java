@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " TableDeJeuApp/1");
         diapo = new Diapo(this, web);
         web.addJavascriptInterface(diapo, "DiapoNative");
+        web.addJavascriptInterface(new Fichiers(this), "FichiersNative");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -134,6 +135,8 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         if (code == Perms.REQUEST && diapo != null) diapo.onPermissions(Perms.allGranted(r));
+        if (code == Fichiers.REQUEST && web != null)
+            web.evaluateJavascript("window.fichiersEvent&&window.fichiersEvent()", null);
     }
 
     @Override protected void onDestroy() { if (diapo != null) diapo.destroy(); super.onDestroy(); }
@@ -145,5 +148,11 @@ public class MainActivity extends Activity {
         super.onResume(); web.onResume();
         updater.onResume();
     }
-    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
+    @Override public void onBackPressed() {
+        // D'abord laisser la page fermer ce qui est ouvert (explorateur de fichiers…)
+        web.evaluateJavascript("(window.retourNatif&&window.retourNatif())?1:0", r -> {
+            if ("1".equals(r)) return;
+            if (web.canGoBack()) web.goBack(); else moveTaskToBack(true);
+        });
+    }
 }

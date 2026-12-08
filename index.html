@@ -228,6 +228,42 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 </style>
 <div id="dlg" role="dialog" aria-modal="true"><form class="box" id="dlgF"><h3 id="dlgT"></h3><p id="dlgP" style="margin:0;color:var(--ink);white-space:pre-line;font-size:18px;line-height:1.5"></p><input id="dlgI"><div class="row"><button type="button" id="dlgC">Annuler</button><button id="dlgO" class="ok">OK</button></div></form></div>
 
+<style>
+/* Explorateur de fichiers intégré : grands caractères, gros boutons, sortie toujours visible */
+#fx{position:fixed;inset:0;z-index:18;background:var(--bg);display:none;flex-direction:column;font-size:21px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#fx button{min-height:58px;font-size:20px;border-radius:12px}
+.fxTop{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+#fxTitle{flex:1;margin:0;font:700 26px "Source Sans 3",sans-serif;color:var(--gold)}
+#fxQuit{background:var(--gold);color:#111;border-color:var(--gold);font-weight:700;padding:0 22px;font-size:22px!important}
+.fxNav{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:#121a22}
+.fxNav button{padding:0 16px;font-weight:600}
+.fxNav button.on{background:#2a2716;border-color:var(--gold);color:var(--gold2)}
+.fxWhere{display:flex;align-items:center;gap:12px;padding:10px 14px}
+#fxUp{flex:none;padding:0 18px;font-weight:600}
+#fxPath{flex:1;font-weight:700;font-size:22px;overflow-wrap:anywhere}
+#fxList{flex:1;overflow-y:auto;padding:4px 14px 14px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+#fxList .it{display:flex;align-items:center;gap:14px;text-align:left;min-height:66px!important;padding:8px 16px;font-size:22px!important}
+#fxList .it .nm{flex:1;overflow-wrap:anywhere}
+#fxList .it .ico{flex:none;width:34px;text-align:center;font-size:26px}
+#fxList .it .sz{flex:none;color:var(--mute);font-size:17px}
+#fxList .it.dir .nm{font-weight:700}
+#fxList .it.sel{background:#2a2716;border-color:var(--gold);border-width:3px}
+#fxList .it.sel .ico{color:var(--gold2)}
+#fxList .msg{color:var(--ink);padding:20px 6px;font-size:21px;line-height:1.5;white-space:pre-line}
+.fxBot{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--panel);border-top:1px solid var(--line)}
+#fxInfo{flex:1;color:var(--mute);font-size:19px}
+#fxAll{padding:0 18px}
+#fxOk{background:var(--gold);color:#111;border-color:var(--gold);font-weight:700;padding:0 28px;font-size:22px!important}
+#fxOk:disabled{opacity:.4}
+</style>
+<div id="fx" role="dialog" aria-modal="true" aria-labelledby="fxTitle">
+  <div class="fxTop"><h2 id="fxTitle">Ajouter</h2><button id="fxQuit">✕ Retour à la table</button></div>
+  <div class="fxNav" id="fxNav"></div>
+  <div class="fxWhere"><button id="fxUp">⬆ Dossier parent</button><div id="fxPath"></div></div>
+  <div id="fxList"></div>
+  <div class="fxBot"><div id="fxInfo"></div><button id="fxAll">Tout choisir</button><button id="fxOk" disabled>Ajouter</button></div>
+</div>
+
 <script type="module">
 import * as p from './pdfjs/pdf.min.mjs';
 p.GlobalWorkerOptions.workerSrc='./pdfjs/pdf.worker.min.mjs';
@@ -297,11 +333,12 @@ $('tracks').onclick=async e=>{const b=e.target.closest('button');if(!b)return;co
    case'loop':t.loop=!t.loop;if(playing&&playing.id===t.id)playing.el.loop=t.loop;save();renderTracks();break;
    case'ren':{const n=await ask('Renommer le son',{value:t.name,ok:'Renommer'});if(n){t.name=n;save();renderTracks()}break}
    case'del':if(await ask(`Retirer « ${t.name} » ?`,{ok:'Retirer',danger:true})){if(playing&&playing.id===t.id)stop(.3);s.tracks.splice(i,1);delFile(t.file);if(urls.has(t.id)){URL.revokeObjectURL(urls.get(t.id));urls.delete(t.id)}save();renderTracks()}break}};
-$('bAdd').onclick=()=>$('fAudio').click();
-$('fAudio').onchange=async e=>{const s=cur();const all=[...e.target.files];e.target.value='';const ok=[],bad=[];
+$('bAdd').onclick=()=>choisir('audio');
+$('fAudio').onchange=e=>{const all=[...e.target.files];e.target.value='';addAudio(all)};
+async function addAudio(all){const s=cur();const ok=[],bad=[];
   for(const f of all)(await isAudio(f)?ok:bad).push(f);refuse(bad.map(f=>f.name),'sons');if(!ok.length)return;busy(`Ajout de ${ok.length} son(s)…`);
   for(const f of ok){const id=uid();try{await putFile('a'+id,f);s.tracks.push({id,name:clean(f.name),file:'a'+id,loop:false})}catch(err){busy('Plus de place sur la tablette pour ce fichier.',3000)}}
-  save();renderTracks();await prepUrls();busy()};
+  save();renderTracks();await prepUrls();busy()}
 
 /* ---------- vérification des fichiers choisis ---------- */
 async function head(f,n){try{return new Uint8Array(await f.slice(0,n).arrayBuffer())}catch(e){return new Uint8Array(0)}}
@@ -356,11 +393,12 @@ function renderTabs(){const s=cur();$('tabs').innerHTML=s.pdfs.map(p=>`<button c
 $('tabs').onclick=async e=>{const b=e.target.closest('.tab');if(!b)return;if(diaMode)setMode(false);const s=cur();const p=s.pdfs.find(x=>x.id===b.dataset.id);
   if(e.target.dataset.x&&editing){if(await ask(`Retirer « ${p.name} » ?`,{ok:'Retirer',danger:true})){s.pdfs=s.pdfs.filter(x=>x!==p);delFile(p.file);if(D&&D.entry===p){s.doc=null;openDoc(null)}save();renderTabs()}return}
   s.doc=p.id;save();openDoc(p)};
-$('bPdf').onclick=$('bPdf2').onclick=()=>{setMode(false);$('fPdf').click()};
-$('fPdf').onchange=async e=>{const s=cur();const all=[...e.target.files];e.target.value='';let last=null;const fs=[],bad=[];
+$('bPdf').onclick=$('bPdf2').onclick=()=>{setMode(false);choisir('pdf')};
+$('fPdf').onchange=e=>{const all=[...e.target.files];e.target.value='';addPdf(all)};
+async function addPdf(all){const s=cur();let last=null;const fs=[],bad=[];
   for(const f of all)(await isPdf(f)?fs:bad).push(f);refuse(bad.map(f=>f.name),'PDF');if(fs.length)busy('Ajout du PDF…');
   for(const f of fs){const id=uid();try{await putFile('p'+id,f);last={id,name:clean(f.name),file:'p'+id,page:1};s.pdfs.push(last)}catch(err){busy('Impossible d\u2019ajouter ce PDF ('+(err&&err.name||'erreur')+').',4000)}}
-  if(last){s.doc=last.id;save();openDoc(last)}};
+  if(last){s.doc=last.id;save();openDoc(last)}}
 
 const view=$('view'),pagesEl=$('pages');
 let io=null;
@@ -507,7 +545,7 @@ $('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;c
    case'right':if(i<L.length-1){L.splice(i+1,0,L.splice(i,1)[0]);save();renderDia()}break;
    case'ren':{const n=await ask('Renommer l’image',{value:m.name,ok:'Renommer'});if(n){m.name=n;save();renderDia()}break}
    case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);delFile('j'+m.id);delFile('k'+m.id);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
-$('dAdd').onclick=()=>$('fImg').click();
+$('dAdd').onclick=()=>choisir('img');
 $('dPrev').onclick=()=>stepImg(-1);$('dNext').onclick=()=>stepImg(1);
 /* glisser sur l'aperçu : image précédente ou suivante */
 function stepImg(d){const L=imgs();if(!L.length)return;let i=L.findIndex(x=>x.id===onScreen);i=i<0?(d>0?0:L.length-1):i+d;if(i<0||i>=L.length){busy(d>0?'Dernière image.':'Première image.',1200);return}showImg(L[i])}
@@ -523,11 +561,12 @@ function stepImg(d){const L=imgs();if(!L.length)return;let i=L.findIndex(x=>x.id
  fr.addEventListener('mousemove',e=>{if(e.buttons)move(e.clientX,e.clientY)});
  fr.addEventListener('mouseup',()=>sx=null);
  document.addEventListener('keydown',e=>{if(!diaMode||/INPUT|SELECT/.test(document.activeElement.tagName))return;if(e.key==='ArrowRight')stepImg(1);if(e.key==='ArrowLeft')stepImg(-1)})}
-$('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';const ok=[],bad=[];
+$('fImg').onchange=e=>{const all=[...e.target.files];e.target.value='';addImg(all)};
+async function addImg(all){const ok=[],bad=[];
   for(const f of all){try{const b=await createImageBitmap(f);b.close&&b.close();ok.push(f)}catch(err){bad.push(f.name)}}
   refuse(bad,'images');if(!ok.length)return;busy(`Ajout de ${ok.length} image(s)…`);
   for(const f of ok){const id=uid();try{await putFile('i'+id,f);imgs().push({id,name:clean(f.name),file:'i'+id})}catch(err){busy('Impossible d’ajouter '+f.name,3000)}}
-  save();await prepImgUrls();renderDia();busy();prepJpegs();if(dState.connected)preload()};
+  save();await prepImgUrls();renderDia();busy();prepJpegs();if(dState.connected)preload()}
 $('dCon').onclick=()=>{if(!NAT)return;if(dState.connected||dState.searching)NAT.disconnect();else{NAT.connect();dState.searching=true;renderBar()}};
 function refreshDiag(){if(NAT&&diaMode&&!dState.connected){try{dState.diag=NAT.diag();renderBar()}catch(e){}}}
 setInterval(refreshDiag,3000);
@@ -569,7 +608,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Diaporama : les joueurs peuvent glisser sur leur écran pour revoir les images déjà montrées ; votre aperçu indique ce qu\u2019ils regardent, et votre prochain choix reprend la main.\n• Fenêtres plus compactes : le texte défile et les boutons restent toujours visibles.\n• Diaporama : glisser sur l\u2019aperçu (réaction immédiate) ou flèches ‹ ›.\n• Diaporama plus rapide : images allégées et préparées à l\u2019avance.';
+const NOTES='• Nouveau : pour ajouter des sons, des PDF ou des images, un explorateur en grands caractères montre tous vos dossiers (Musique, Images, Téléchargements…). Le bouton « Retour à la table » est toujours en haut à droite.\n• Diaporama : les joueurs peuvent glisser sur leur écran pour revoir les images déjà montrées ; votre aperçu indique ce qu\u2019ils regardent, et votre prochain choix reprend la main.\n• Fenêtres plus compactes : le texte défile et les boutons restent toujours visibles.\n';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
@@ -590,6 +629,78 @@ if('serviceWorker' in navigator){
       setTimeout(()=>{if(!reg.installing&&!reg.waiting)busy('L\u2019application est à jour.',2500)},2500)}catch(e){busy('Pas de connexion : impossible de vérifier.',3000)}};
     return navigator.serviceWorker.ready}).then(()=>{offline=' · prêt hors ligne';showStore();showVersion()})
    .catch(()=>{offline=' · hors ligne indisponible';showStore()})}
+
+/* ---------- explorateur de fichiers intégré (application Android) ---------- */
+const FX=window.FichiersNative||null;
+const FXK={
+  audio:{title:'Ajouter des sons',ext:/\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|wma|mp4a|amr|3gp)$/i,ico:'♪',none:'Aucun son dans ce dossier.',input:'fAudio',add:a=>addAudio(a),start:['Music','Download','Documents']},
+  pdf:{title:'Ajouter des PDF',ext:/\.pdf$/i,ico:'📄',none:'Aucun PDF dans ce dossier.',input:'fPdf',add:a=>addPdf(a),start:['Documents','Download']},
+  img:{title:'Ajouter des images',ext:/\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i,ico:'🖼',none:'Aucune image dans ce dossier.',input:'fImg',add:a=>addImg(a),start:['Pictures','DCIM','Download']}};
+const FXPLACES=[['Musique','Music'],['Téléchargements','Download'],['Documents','Documents'],['Images','Pictures'],['Photos','DCIM'],['Toute la tablette','']];
+const MIME={mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',m4a:'audio/mp4',mp4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',
+  pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',bmp:'image/bmp',heic:'image/heic',heif:'image/heif',avif:'image/avif'};
+let fxKind=null,fxDir='',fxRoot='',fxSel=new Map(),fxItems=[],fxPoll=0,fxBusy=false;
+function fxSize(n){return n>=1048576?(n/1048576).toFixed(n>=10485760?0:1).replace('.',',')+' Mo':Math.max(1,Math.round(n/1024))+' ko'}
+function choisir(kind){if(!FX){$(FXK[kind].input).click();return}
+  fxKind=kind;fxSel=new Map();fxBusy=false;$('fxTitle').textContent=FXK[kind].title;$('fx').style.display='flex';
+  try{fxRoot=FX.racineChemin()}catch(e){fxRoot=''}
+  let last=null;try{last=localStorage.getItem('tj-dir-'+kind)}catch(e){}
+  if(!last||!FX.existe(last)){last=fxRoot;for(const d of FXK[kind].start){if(FX.existe(fxRoot+'/'+d)){last=fxRoot+'/'+d;break}}}
+  fxDir=last;fxShow()}
+function fxClose(){$('fx').style.display='none';clearInterval(fxPoll);fxPoll=0;fxKind=null}
+function fxNav(){$('fxNav').innerHTML=FXPLACES.filter(([,d])=>!d||FX.existe(fxRoot+'/'+d)).map(([n,d])=>{const p=d?fxRoot+'/'+d:fxRoot;
+  return `<button data-p="${esc(p)}" class="${p===fxDir?'on':''}">${esc(n)}</button>`}).join('')}
+function fxShow(){const L=$('fxList');
+  if(!FX.acces()){$('fxNav').style.display='none';document.querySelector('.fxWhere').style.display='none';$('fxUp').style.display='none';$('fxPath').textContent='';$('fxAll').style.display='none';$('fxOk').style.display='none';$('fxInfo').textContent='';
+    L.innerHTML=`<div class="msg">Pour voir tous vos dossiers (Musique, Images, Téléchargements…), l’application a besoin de l’autorisation « Accès à tous les fichiers ».\n\nElle sert seulement à lire les fichiers que vous choisissez. Rien n’est modifié ni envoyé.\n\nTouchez le bouton ci-dessous, activez l’interrupteur, et l’application revient ici toute seule.</div><button class="it" id="fxGrant" style="background:var(--gold);color:#111;border-color:var(--gold);font-weight:700;justify-content:center">Autoriser l’accès aux fichiers</button><button class="it" id="fxOld" style="justify-content:center">Utiliser plutôt le sélecteur d’Android</button>`;
+    $('fxGrant').onclick=()=>{try{FX.demander()}catch(e){}};
+    $('fxOld').onclick=()=>{const k=fxKind;fxClose();$(FXK[k].input).click()};
+    if(!fxPoll)fxPoll=setInterval(()=>{if(fxKind&&FX.acces()){clearInterval(fxPoll);fxPoll=0;fxShow()}},1000);return}
+  $('fxAll').style.display='';$('fxOk').style.display='';$('fxNav').style.display='';document.querySelector('.fxWhere').style.display='';
+  let r;try{r=JSON.parse(FX.lister(fxDir))}catch(e){r={ok:false}}
+  if(!r.ok&&fxDir!==fxRoot){fxDir=fxRoot;return fxShow()}
+  fxNav();
+  const rel=r.path&&fxRoot&&r.path.startsWith(fxRoot)?r.path.slice(fxRoot.length).split('/').filter(Boolean):[];
+  $('fxPath').textContent=['Tablette',...rel].join(' › ');
+  $('fxUp').style.display=r.parent?'':'none';$('fxUp').dataset.p=r.parent||'';
+  const K=FXK[fxKind];const dirs=(r.items||[]).filter(i=>i.d),files=(r.items||[]).filter(i=>!i.d&&K.ext.test(i.n));
+  fxItems=files.map(f=>({...f,p:r.path+'/'+f.n}));
+  L.innerHTML=dirs.map(d=>`<button class="it dir" data-d="${esc(r.path+'/'+d.n)}"><span class="ico">📁</span><span class="nm">${esc(d.n)}</span><span class="sz">›</span></button>`).join('')
+    +fxItems.map((f,i)=>`<button class="it${fxSel.has(f.p)?' sel':''}" data-f="${i}"><span class="ico">${fxSel.has(f.p)?'✓':K.ico}</span><span class="nm">${esc(f.n)}</span><span class="sz">${fxSize(f.s||0)}</span></button>`).join('')
+    +(fxItems.length?'':`<div class="msg">${dirs.length?K.none+' Ouvrez un des dossiers ci-dessus.':K.none}</div>`);
+  L.scrollTop=0;$('fxAll').style.display=fxItems.length>1?'':'none';fxCount()}
+function fxCount(){const n=fxSel.size;$('fxOk').disabled=!n;$('fxOk').textContent=n?`Ajouter (${n})`:'Ajouter';
+  $('fxInfo').textContent=n?`${n} fichier${n>1?'s':''} choisi${n>1?'s':''}`:'Touchez un fichier pour le choisir.'}
+function fxGo(p){fxDir=p;fxShow()}
+$('fxNav').onclick=e=>{const b=e.target.closest('button');if(b&&!fxBusy)fxGo(b.dataset.p)};
+$('fxUp').onclick=()=>{if(!fxBusy&&$('fxUp').dataset.p)fxGo($('fxUp').dataset.p)};
+$('fxQuit').onclick=fxClose;
+$('fxList').onclick=e=>{const b=e.target.closest('button.it');if(!b||fxBusy)return;
+  if(b.dataset.d){fxGo(b.dataset.d);return}
+  if(b.dataset.f==null)return;const f=fxItems[+b.dataset.f];
+  if(fxSel.has(f.p))fxSel.delete(f.p);else fxSel.set(f.p,f);
+  const on=fxSel.has(f.p);b.classList.toggle('sel',on);b.querySelector('.ico').textContent=on?'✓':FXK[fxKind].ico;fxCount()};
+$('fxAll').onclick=()=>{if(fxBusy)return;const all=fxItems.every(f=>fxSel.has(f.p));
+  for(const f of fxItems){if(all)fxSel.delete(f.p);else fxSel.set(f.p,f)}fxShow()};
+const fxWait=()=>new Promise(r=>setTimeout(r,0));
+async function fxRead(f,k,n){const CH=3*1024*1024;const parts=[];let off=0;const tot=f.s||0;
+  for(;;){const b64=FX.lire(f.p,off,CH);if(!b64)break;const bin=atob(b64);const u=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);parts.push(u);off+=u.length;
+    $('fxInfo').textContent=`Lecture ${k}/${n} : ${f.n}`+(tot?` – ${Math.min(100,Math.round(off*100/tot))} %`:'');await fxWait();
+    if(u.length<CH)break}
+  if(!off)throw new Error('lecture');
+  const ext=(f.n.match(/\.([^.]+)$/)||[])[1]||'';
+  return new File(parts,f.n,{type:MIME[ext.toLowerCase()]||'',lastModified:f.m||Date.now()})}
+$('fxOk').onclick=async()=>{if(fxBusy||!fxSel.size)return;fxBusy=true;$('fxOk').disabled=true;
+  const kind=fxKind,list=[...fxSel.values()],out=[],bad=[];
+  try{localStorage.setItem('tj-dir-'+kind,fxDir)}catch(e){}
+  for(let i=0;i<list.length;i++){try{out.push(await fxRead(list[i],i+1,list.length))}catch(e){bad.push(list[i].n)}}
+  fxBusy=false;fxClose();
+  if(bad.length)ask('Lecture impossible',{text:'Ces fichiers n’ont pas pu être lus :\n'+bad.join('\n'),ok:'Compris'});
+  if(out.length)FXK[kind].add(out)};
+window.fichiersEvent=()=>{if(fxKind)fxShow()};
+window.retourNatif=()=>{if(!fxKind)return false;if(!fxBusy)fxClose();return true};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&fxKind&&!fxBusy)fxShow()});
 
 /* ---------- démarrage ---------- */
 (async()=>{db=await idb();

@@ -45,6 +45,10 @@ pas de rappels de règles inutiles). Deux tablettes Samsung Android.
 - index.html : toute l'interface (CSS + JS en un fichier). Pont natif : `window.DiapoNative`
   (state, diag, connect, disconnect, has, acked, send(id, base64, show), show, black) ;
   événements natifs → `window.diapoEvent(json)` (state, error, need, shown, peek).
+- Choix des fichiers : explorateur intégré en grands caractères (`choisir(kind)` dans index.html, panneau #fx) via le pont
+  `window.FichiersNative` (Fichiers.java : acces, demander, racineChemin, existe, lister, lire(chemin, début, longueur) en base64).
+  Autorisation « Accès à tous les fichiers » (MANAGE_EXTERNAL_STORAGE, variante controle) ; retour automatique à l'appli après l'accord.
+  Le bouton Retour d'Android ferme d'abord l'explorateur (`window.retourNatif`). Sans pont (navigateur ou ancien APK) : <input type=file>.
 - android/app/src/main/java/ch/badoux/tabledejeu/ : MainActivity (WebView, sélecteur de fichiers sans filtre de type,
   barre de navigation visible), Diapo (pilotage Nearby côté MJ), EcranActivity (écran des joueurs), Perms (autorisations
   et diagnostic), Updater.
@@ -59,6 +63,7 @@ pas de rappels de règles inutiles). Deux tablettes Samsung Android.
 - Images perdues : l'identifiant voyageait séparément du fichier → maintenant dans le même flux.
 - Ordres bloqués derrière le préchargement → préchargement séquentiel + annulation.
 - Fausse confirmation « affichée » → confirmation remise à zéro à chaque demande.
+- Sélecteur Android : impossible d'en sortir (pas de bouton Retour) et limité à Download/Documents → explorateur intégré.
 
 ## Pistes en attente
 
