@@ -484,13 +484,16 @@ async function jpeg(m){const ck='k'+m.id;try{const c=await getFile(ck);if(c)retu
 let urgent=0;
 async function pushImg(m,show){if(NAT.has(m.id)){if(show)NAT.show(m.id);return}
   if(show)urgent++;
-  sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}if(show)setTimeout(()=>urgent--,1500);sending.delete(m.id);renderDia()}
+  sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}if(show)setTimeout(()=>{urgent--;if(!urgent&&dState.connected)preload()},1500);sending.delete(m.id);renderDia()}
 async function showImg(m){if(!NAT){ask('Diaporama',{text:'Le diaporama fonctionne uniquement dans l’application Android Table de jeu, avec l’application « Diaporama » ouverte sur la seconde tablette.',ok:'Compris'});return}
   onScreen=m.id;renderDia();
   if(!dState.connected){busy('Image prête, mais pas encore affichée chez les joueurs : connectez la tablette Diaporama.',3500);return}
   await pushImg(m,true)}
 const nap=t=>new Promise(r=>setTimeout(r,t));
-let preloading=false;async function preload(){if(preloading||!NAT)return;preloading=true;try{await nap(1500);for(const m of [...imgs()]){if(!dState.connected)break;while(urgent>0)await nap(300);if(!NAT.has(m.id)){await pushImg(m,false);await nap(700)}}}finally{preloading=false}}
+let preloading=false;async function preload(){if(preloading||!NAT)return;preloading=true;try{await nap(1500);for(const m of [...imgs()]){if(!dState.connected)break;while(urgent>0)await nap(300);if(!NAT.has(m.id)){await pushImg(m,false);
+    // une seule image à la fois : on attend l'accusé de réception (ou une demande urgente) avant la suivante
+    const t0=Date.now();while(dState.connected&&!urgent&&!(NAT.acked?NAT.acked(m.id):true)&&Date.now()-t0<30000)await nap(250);
+    await nap(200)}}}finally{preloading=false}}
 $('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const th=b.closest('.th');const L=imgs();const i=L.findIndex(x=>x.id===th.dataset.id);const m=L[i];
   switch(b.dataset.a){
    case'show':if(!editing)showImg(m);break;
@@ -526,7 +529,7 @@ $('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la t
 window.diapoEvent=j=>{let e;try{e=JSON.parse(j)}catch(x){return}
   dState={connected:!!e.connected,searching:!!e.searching,name:e.name||'',detail:e.detail||'',diag:e.diag||'',link:e.link||''};
   if(e.t==='error')busy(e.msg,6000);
-  if(e.t==='need'){const m=imgs().find(x=>x.id===e.id);if(m)pushImg(m,m.id===onScreen)}
+  if(e.t==='need'&&e.id===onScreen){const m=imgs().find(x=>x.id===e.id);if(m)pushImg(m,true)}
   if(dState.connected&&!wasConn){busy('Connecté à '+(dState.name||'la tablette Diaporama')+'.',2500);preload();const m=imgs().find(x=>x.id===onScreen);if(m)pushImg(m,true)}
   if(!dState.connected&&wasConn)busy('Connexion au diaporama perdue : reconnexion…',3500);
   wasConn=dState.connected;renderBar()};

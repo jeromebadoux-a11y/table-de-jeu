@@ -38,6 +38,7 @@ final class Diapo {
     private boolean searching = false, wanted = false, connecting = false;
     private final Set<String> got = new HashSet<>();              // images confirmées par la tablette Diaporama
     private final Map<String, Long> inflight = new HashMap<>();    // en cours d'envoi
+    private final Map<String, Long> preloads = new HashMap<>();    // préchargements en cours : id -> payload
 
     Diapo(Activity a, WebView w) { act = a; web = w; cc = Nearby.getConnectionsClient(a); }
 
@@ -100,7 +101,7 @@ final class Diapo {
                         JSONObject j = new JSONObject(new String(p.asBytes(), StandardCharsets.UTF_8));
                         String t = j.optString("t"), id = j.optString("id");
                         synchronized (Diapo.this) {
-                            if ("got".equals(t)) { got.add(id); inflight.remove(id); }
+                            if ("got".equals(t)) { got.add(id); inflight.remove(id); preloads.remove(id); }
                             else if ("need".equals(t)) { got.remove(id); inflight.remove(id); emit("need", "\"id\":" + JSONObject.quote(id)); }
                         }
                     } catch (Exception ignored) { }
@@ -132,7 +133,18 @@ final class Diapo {
         peer = null; searching = false; connecting = false; clearSent(); detail = ""; emit("state", null);
     }
 
-    private synchronized void clearSent() { got.clear(); inflight.clear(); }
+    private synchronized void clearSent() { got.clear(); inflight.clear(); preloads.clear(); }
+
+    /** Une image est demandée : on annule les préchargements en cours pour libérer la liaison. */
+    private synchronized void cancelPreloads(String keep) {
+        for (Map.Entry<String, Long> e : new HashMap<>(preloads).entrySet()) {
+            if (e.getKey().equals(keep)) continue;
+            try { cc.cancelPayload(e.getValue()); } catch (Exception ignored) { }
+            preloads.remove(e.getKey()); inflight.remove(e.getKey());
+        }
+    }
+
+    @JavascriptInterface public synchronized boolean acked(String id) { return got.contains(id); }
 
     /** Déjà reçue, ou en cours d'envoi depuis moins de 30 s. */
     @JavascriptInterface public synchronized boolean has(String id) {
@@ -153,9 +165,11 @@ final class Diapo {
             d.writeUTF(id);
             d.write(Base64.decode(b64, Base64.DEFAULT));
             d.flush();
-            synchronized (this) { inflight.put(id, System.currentTimeMillis()); }
+            if (show) cancelPreloads(id);
+            Payload pl = Payload.fromStream(new ByteArrayInputStream(bo.toByteArray()));
+            synchronized (this) { inflight.put(id, System.currentTimeMillis()); if (!show) preloads.put(id, pl.getId()); }
             if (show) bytes("{\"t\":\"show\",\"id\":" + JSONObject.quote(id) + "}");
-            cc.sendPayload(to, Payload.fromStream(new ByteArrayInputStream(bo.toByteArray())));
+            cc.sendPayload(to, pl);
             return true;
         } catch (Exception e) {
             emit("error", "\"msg\":" + JSONObject.quote("Envoi impossible : " + e.getMessage()));
@@ -163,7 +177,7 @@ final class Diapo {
         }
     }
 
-    @JavascriptInterface public void show(String id) { bytes("{\"t\":\"show\",\"id\":" + JSONObject.quote(id) + "}"); }
+    @JavascriptInterface public void show(String id) { cancelPreloads(id); bytes("{\"t\":\"show\",\"id\":" + JSONObject.quote(id) + "}"); }
     @JavascriptInterface public void black() { bytes("{\"t\":\"black\"}"); }
 
     void destroy() { try { cc.stopDiscovery(); cc.stopAllEndpoints(); } catch (Exception ignored) { } }
