@@ -218,7 +218,9 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 
 <style>
 #dlg{position:fixed;inset:0;background:#000a;display:none;place-items:center;z-index:20}
-#dlg .box{background:var(--panel);border:1px solid var(--gold);border-radius:14px;padding:18px;width:min(440px,90vw);display:grid;gap:12px}
+#dlg .box{background:var(--panel);border:1px solid var(--gold);border-radius:14px;padding:18px;width:min(520px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:12px}
+#dlgP{overflow-y:auto;min-height:0;flex:0 1 auto;-webkit-overflow-scrolling:touch}
+#dlg .row{flex:none}
 #dlg h3{margin:0;font:700 20px "Source Sans 3",sans-serif}
 #dlg input{min-height:48px;padding:0 12px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;font-size:18px}
 #dlg .ok{background:var(--gold);color:#111;font-weight:700;border-color:var(--gold)}
@@ -555,7 +557,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Diaporama plus rapide : images allégées et préparées à l\u2019avance, priorité à l\u2019image demandée.\n• Diaporama : flèches ‹ › sur l\u2019aperçu pour changer d\u2019image.\n• Diaporama : glissez le doigt sur l\u2019aperçu vers la gauche pour l\u2019image suivante, vers la droite pour la précédente.\n• Diaporama : l\u2019image choisie s\u2019affiche aussi chez vous sans connexion, et une ligne de diagnostic indique ce qui manque pour se connecter.\n• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
+const NOTES='• Fenêtres plus compactes : le texte défile et les boutons restent toujours visibles.\n• Diaporama : glisser sur l\u2019aperçu (réaction immédiate) ou flèches ‹ ›.\n• Diaporama plus rapide : images allégées et préparées à l\u2019avance.';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
