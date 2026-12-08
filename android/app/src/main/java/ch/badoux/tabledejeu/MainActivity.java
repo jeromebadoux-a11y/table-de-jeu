@@ -66,11 +66,9 @@ public class MainActivity extends Activity {
                 fileCallback = cb;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                String[] types = p.getAcceptTypes();
-                boolean pdf = false;
-                for (String t : types) if (t != null && t.contains("pdf")) pdf = true;
-                if (pdf) i.setType("application/pdf");
-                else { i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "application/ogg"}); }
+                // Aucun filtre de type : certains fichiers téléchargés (Dropbox, navigateur) ont un type
+                // générique et seraient grisés, impossibles à toucher. L'application vérifie elle-même.
+                i.setType("*/*");
                 i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(i, FILE_REQUEST); }
                 catch (Exception e) { fileCallback = null; return false; }

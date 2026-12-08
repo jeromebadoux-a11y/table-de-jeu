@@ -282,8 +282,8 @@ $('tabs').onclick=async e=>{const b=e.target.closest('.tab');if(!b)return;const 
   if(e.target.dataset.x&&editing){if(await ask(`Retirer « ${p.name} » ?`,{ok:'Retirer',danger:true})){s.pdfs=s.pdfs.filter(x=>x!==p);delFile(p.file);if(D&&D.entry===p){s.doc=null;openDoc(null)}save();renderTabs()}return}
   s.doc=p.id;save();openDoc(p)};
 $('bPdf').onclick=$('bPdf2').onclick=()=>$('fPdf').click();
-$('fPdf').onchange=async e=>{const s=cur();const fs=[...e.target.files];e.target.value='';let last=null;
-  for(const f of fs){const id=uid();try{await putFile('p'+id,f);last={id,name:clean(f.name),file:'p'+id,page:1};s.pdfs.push(last)}catch(err){busy('Plus de place sur la tablette pour ce PDF.',3000)}}
+$('fPdf').onchange=async e=>{const s=cur();const fs=[...e.target.files];e.target.value='';let last=null;if(fs.length)busy('Ajout du PDF…');
+  for(const f of fs){const id=uid();try{await putFile('p'+id,f);last={id,name:clean(f.name),file:'p'+id,page:1};s.pdfs.push(last)}catch(err){busy('Impossible d\u2019ajouter ce PDF ('+(err&&err.name||'erreur')+').',4000)}}
   if(last){s.doc=last.id;save();openDoc(last)}};
 
 const view=$('view'),pagesEl=$('pages');
