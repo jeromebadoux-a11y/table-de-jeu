@@ -94,6 +94,7 @@ input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;bac
     </div>
     <div class="vol"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>
       <input id="vol" type="range" min="0" max="100" value="80" aria-label="Volume"><output id="volO">80 %</output></div>
+    <button id="bInst" style="display:none;background:var(--gold);color:#111;border-color:var(--gold);font-weight:700">Installer l’application</button>
     <div id="store"></div>
   </div>
   <input id="fAudio" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" multiple hidden>
@@ -169,7 +170,7 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 #dlg .ok{background:var(--gold);color:#111;font-weight:700;border-color:var(--gold)}
 #dlg .danger{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 </style>
-<div id="dlg" role="dialog" aria-modal="true"><form class="box" id="dlgF"><h3 id="dlgT"></h3><p id="dlgP" style="margin:0;color:var(--mute)"></p><input id="dlgI"><div class="row"><button type="button" id="dlgC">Annuler</button><button id="dlgO" class="ok">OK</button></div></form></div>
+<div id="dlg" role="dialog" aria-modal="true"><form class="box" id="dlgF"><h3 id="dlgT"></h3><p id="dlgP" style="margin:0;color:var(--ink);white-space:pre-line;font-size:18px;line-height:1.5"></p><input id="dlgI"><div class="row"><button type="button" id="dlgC">Annuler</button><button id="dlgO" class="ok">OK</button></div></form></div>
 
 <script type="module">
 import * as p from './pdfjs/pdf.min.mjs';
@@ -382,6 +383,18 @@ document.addEventListener('pointerdown',wake,{once:false});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
 let rT=0,lastW=0;const ro=new ResizeObserver(()=>{clearTimeout(rT);rT=setTimeout(()=>{if(D&&D.fit&&Math.abs(view.clientWidth-lastW)>40)setScale(fitScale());lastW=view.clientWidth},200)});ro.observe(view);
 
+/* ---------- installation sur l'écran d'accueil ---------- */
+{const standalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+ const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ let prompt=null;const bI=$('bInst');
+ if(!standalone){bI.style.display='';}
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;bI.style.display=''});
+ window.addEventListener('appinstalled',()=>{bI.style.display='none';busy('Application installée : lancez-la depuis son icône.',5000)});
+ bI.onclick=async()=>{
+   if(prompt){prompt.prompt();try{await prompt.userChoice}catch(e){}prompt=null;return}
+   if(ios)await ask('Installer sur l’iPad',{text:'1. Ouvrez cette page dans Safari. \n2. Touchez le bouton Partager (le carré avec une flèche vers le haut, en haut à droite). \n3. Choisissez « Sur l’écran d’accueil », puis « Ajouter ». \n4. Fermez Safari et lancez l’application depuis sa nouvelle icône.',ok:'Compris'});
+   else await ask('Installer sur la tablette',{text:'1. Ouvrez cette page dans Chrome. \n2. Touchez le menu ⋮ en haut à droite. \n3. Choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ». \n4. Lancez l’application depuis sa nouvelle icône.',ok:'Compris'})};
+}
 /* ---------- hors ligne et mises à jour ---------- */
 let pendingReload=false;
 function updBox(msg,btn){$('updT').textContent=msg;$('updB').style.display=btn?'':'none';$('upd').style.display='flex'}
