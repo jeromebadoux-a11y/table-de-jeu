@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " TableDeJeuApp/1");
         diapo = new Diapo(this, web);
         web.addJavascriptInterface(diapo, "DiapoNative");
-        web.addJavascriptInterface(new Fichiers(this), "FichiersNative");
+        web.addJavascriptInterface(new Fichiers(this, web), "FichiersNative");
 
         web.setWebViewClient(new WebViewClient() {
             @Override

@@ -46,7 +46,8 @@ pas de rappels de règles inutiles). Deux tablettes Samsung Android.
   (state, diag, connect, disconnect, has, acked, send(id, base64, show), show, black) ;
   événements natifs → `window.diapoEvent(json)` (state, error, need, shown, peek).
 - Choix des fichiers : explorateur intégré en grands caractères (`choisir(kind)` dans index.html, panneau #fx) via le pont
-  `window.FichiersNative` (Fichiers.java : acces, demander, racineChemin, existe, lister, lire(chemin, début, longueur) en base64).
+  `window.FichiersNative` (Fichiers.java : acces, demander, racineChemin, existe, lister, lire(chemin, début, longueur) en base64,
+  miniatures(listeJson, px) → window.fichiersMini(chemin, base64) en arrière-plan, rotation EXIF ; grille de vignettes pour les images).
   Autorisation « Accès à tous les fichiers » (MANAGE_EXTERNAL_STORAGE, variante controle) ; retour automatique à l'appli après l'accord.
   Le bouton Retour d'Android ferme d'abord l'explorateur (`window.retourNatif`). Sans pont (navigateur ou ancien APK) : <input type=file>.
 - android/app/src/main/java/ch/badoux/tabledejeu/ : MainActivity (WebView, sélecteur de fichiers sans filtre de type,

@@ -10,7 +10,16 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.util.Base64;
+import android.webkit.WebView;
+import java.io.ByteArrayOutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import android.webkit.JavascriptInterface;
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -28,9 +37,12 @@ public class Fichiers {
     private static final int MAX_CHUNK = 4 * 1024 * 1024;
     private final Activity act;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final WebView web;
     private long attenteJusqua = 0;
+    private final ExecutorService miniPool = Executors.newSingleThreadExecutor();
+    private final AtomicInteger miniLot = new AtomicInteger();
 
-    Fichiers(Activity a) { act = a; }
+    Fichiers(Activity a, WebView w) { act = a; web = w; }
 
     private static File racine() { return Environment.getExternalStorageDirectory(); }
 
@@ -115,6 +127,61 @@ public class Fichiers {
     @JavascriptInterface public boolean existe(String chemin) {
         File f = sur(chemin);
         return f != null && f.isDirectory();
+    }
+
+    /**
+     * Miniatures des images : liste JSON de chemins ; chaque miniature (JPEG en base64) arrive par
+     * window.fichiersMini(chemin, base64), fabriquée en arrière-plan. Un nouvel appel annule le lot précédent.
+     */
+    @JavascriptInterface public void miniatures(String listeJson, int taille) {
+        final int lot = miniLot.incrementAndGet();
+        final int px = Math.max(64, Math.min(taille, 600));
+        final JSONArray l;
+        try { l = new JSONArray(listeJson); } catch (Exception e) { return; }
+        miniPool.execute(() -> {
+            for (int k = 0; k < l.length(); k++) {
+                if (miniLot.get() != lot) return;
+                String chemin = l.optString(k);
+                String b64 = miniature(chemin, px);
+                if (miniLot.get() != lot) return;
+                String js = "window.fichiersMini&&window.fichiersMini(" + JSONObject.quote(chemin) + ","
+                    + JSONObject.quote(b64 == null ? "" : b64) + ")";
+                act.runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }
+        });
+    }
+
+    private static String miniature(String chemin, int px) {
+        File f = sur(chemin);
+        if (f == null || !f.isFile()) return null;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getPath(), o);
+            if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+            int s = 1;
+            while (Math.min(o.outWidth, o.outHeight) / (s * 2) >= px) s *= 2;
+            BitmapFactory.Options d = new BitmapFactory.Options();
+            d.inSampleSize = s;
+            Bitmap b = BitmapFactory.decodeFile(f.getPath(), d);
+            if (b == null) return null;
+            float r = px / (float) Math.min(b.getWidth(), b.getHeight());
+            Matrix m = new Matrix();
+            if (r < 1) m.postScale(r, r);
+            int rot = 0;
+            try {
+                int or = new ExifInterface(f.getPath()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                rot = or == ExifInterface.ORIENTATION_ROTATE_90 ? 90 : or == ExifInterface.ORIENTATION_ROTATE_180 ? 180
+                    : or == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+            } catch (Exception ignored) { }
+            if (rot != 0) m.postRotate(rot);
+            Bitmap t = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            if (t != b) b.recycle();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            t.compress(Bitmap.CompressFormat.JPEG, 75, out);
+            t.recycle();
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Throwable e) { return null; }
     }
 
     /** Un morceau du fichier, en base64 ; "" à la fin ou en cas d'erreur. */

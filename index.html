@@ -249,6 +249,15 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 #fxList .it.dir .nm{font-weight:700}
 #fxList .it.sel{background:#2a2716;border-color:var(--gold);border-width:3px}
 #fxList .it.sel .ico{color:var(--gold2)}
+#fxList .fxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));grid-auto-rows:max-content;gap:14px;margin-top:4px}
+#fxList .tile{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0!important;min-height:0!important;overflow:hidden;border-width:2px;text-align:left}
+#fxList .tile .pic{position:relative;aspect-ratio:4/3;background:#000;display:grid;place-items:center;color:var(--mute);font-size:44px;overflow:hidden}
+#fxList .tile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+#fxList .tile .nm{padding:8px 10px 2px;font-size:19px;font-weight:600;overflow-wrap:anywhere}
+#fxList .tile .sz{padding:0 10px 8px;color:var(--mute);font-size:16px}
+#fxList .tile .ok{position:absolute;top:8px;right:8px;width:46px;height:46px;border-radius:50%;background:var(--gold);color:#111;font:700 30px/46px "Source Sans 3",sans-serif;text-align:center;display:none}
+#fxList .tile.sel{border-color:var(--gold);border-width:4px;background:#2a2716}
+#fxList .tile.sel .ok{display:block}
 #fxList .msg{color:var(--ink);padding:20px 6px;font-size:21px;line-height:1.5;white-space:pre-line}
 .fxBot{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--panel);border-top:1px solid var(--line)}
 #fxInfo{flex:1;color:var(--mute);font-size:19px}
@@ -608,7 +617,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Diaporama : avec beaucoup d\u2019images, la liste défile maintenant jusqu\u2019en bas, et les boutons ◂ ▸ Aa ✕ restent accessibles pour chaque image.\n• Nouveau : pour ajouter des sons, des PDF ou des images, un explorateur en grands caractères montre tous vos dossiers (Musique, Images, Téléchargements…). Le bouton « Retour à la table » est toujours en haut à droite.\n• Diaporama : les joueurs peuvent glisser sur leur écran pour revoir les images déjà montrées ; votre aperçu indique ce qu\u2019ils regardent, et votre prochain choix reprend la main.\n';
+const NOTES='• Ajout d\u2019images : l\u2019explorateur montre maintenant de grandes miniatures des images (après la mise à jour de l\u2019application Android).\n• Diaporama : avec beaucoup d\u2019images, la liste défile maintenant jusqu\u2019en bas, et les boutons ◂ ▸ Aa ✕ restent accessibles pour chaque image.\n• Nouveau : pour ajouter des sons, des PDF ou des images, un explorateur en grands caractères montre tous vos dossiers (Musique, Images, Téléchargements…). Le bouton « Retour à la table » est toujours en haut à droite.\n';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
@@ -647,7 +656,7 @@ function choisir(kind){if(!FX){$(FXK[kind].input).click();return}
   let last=null;try{last=localStorage.getItem('tj-dir-'+kind)}catch(e){}
   if(!last||!FX.existe(last)){last=fxRoot;for(const d of FXK[kind].start){if(FX.existe(fxRoot+'/'+d)){last=fxRoot+'/'+d;break}}}
   fxDir=last;fxShow()}
-function fxClose(){$('fx').style.display='none';clearInterval(fxPoll);fxPoll=0;fxKind=null}
+function fxClose(){$('fx').style.display='none';try{FX.miniatures&&FX.miniatures('[]',0)}catch(e){}clearInterval(fxPoll);fxPoll=0;fxKind=null}
 function fxNav(){$('fxNav').innerHTML=FXPLACES.filter(([,d])=>!d||FX.existe(fxRoot+'/'+d)).map(([n,d])=>{const p=d?fxRoot+'/'+d:fxRoot;
   return `<button data-p="${esc(p)}" class="${p===fxDir?'on':''}">${esc(n)}</button>`}).join('')}
 function fxShow(){const L=$('fxList');
@@ -666,9 +675,14 @@ function fxShow(){const L=$('fxList');
   const K=FXK[fxKind];const dirs=(r.items||[]).filter(i=>i.d),files=(r.items||[]).filter(i=>!i.d&&K.ext.test(i.n));
   fxItems=files.map(f=>({...f,p:r.path+'/'+f.n}));
   L.innerHTML=dirs.map(d=>`<button class="it dir" data-d="${esc(r.path+'/'+d.n)}"><span class="ico">📁</span><span class="nm">${esc(d.n)}</span><span class="sz">›</span></button>`).join('')
-    +fxItems.map((f,i)=>`<button class="it${fxSel.has(f.p)?' sel':''}" data-f="${i}"><span class="ico">${fxSel.has(f.p)?'✓':K.ico}</span><span class="nm">${esc(f.n)}</span><span class="sz">${fxSize(f.s||0)}</span></button>`).join('')
+    +(fxKind==='img'&&fxItems.length?'<div class="fxGrid">'+fxItems.map((f,i)=>`<button class="it tile${fxSel.has(f.p)?' sel':''}" data-f="${i}"><span class="pic" data-pic="${esc(f.p)}">${fxMini.get(f.p)?`<img alt="" src="${fxMini.get(f.p)}">`:'🖼'}</span><span class="nm">${esc(f.n)}</span><span class="sz">${fxSize(f.s||0)}</span><span class="ok">✓</span></button>`).join('')+'</div>':'')
+    +(fxKind==='img'?[]:fxItems).map((f,i)=>`<button class="it${fxSel.has(f.p)?' sel':''}" data-f="${i}"><span class="ico">${fxSel.has(f.p)?'✓':K.ico}</span><span class="nm">${esc(f.n)}</span><span class="sz">${fxSize(f.s||0)}</span></button>`).join('')
     +(fxItems.length?'':`<div class="msg">${dirs.length?K.none+' Ouvrez un des dossiers ci-dessus.':K.none}</div>`);
-  L.scrollTop=0;$('fxAll').style.display=fxItems.length>1?'':'none';fxCount()}
+  L.scrollTop=0;$('fxAll').style.display=fxItems.length>1?'':'none';fxCount();
+  if(fxKind==='img'&&FX.miniatures){const need=fxItems.map(f=>f.p).filter(p=>!fxMini.has(p));try{FX.miniatures(JSON.stringify(need),Math.round(240*(devicePixelRatio||1)))}catch(e){}}}
+const fxMini=new Map();
+window.fichiersMini=(p,b64)=>{if(!b64)return;const u='data:image/jpeg;base64,'+b64;if(fxMini.size>400)fxMini.delete(fxMini.keys().next().value);fxMini.set(p,u);
+  for(const el of document.querySelectorAll('#fxList [data-pic]'))if(el.dataset.pic===p){el.innerHTML='';const im=new Image();im.alt='';im.src=u;el.appendChild(im)}};
 function fxCount(){const n=fxSel.size;$('fxOk').disabled=!n;$('fxOk').textContent=n?`Ajouter (${n})`:'Ajouter';
   $('fxInfo').textContent=n?`${n} fichier${n>1?'s':''} choisi${n>1?'s':''}`:'Touchez un fichier pour le choisir.'}
 function fxGo(p){fxDir=p;fxShow()}
@@ -679,7 +693,7 @@ $('fxList').onclick=e=>{const b=e.target.closest('button.it');if(!b||fxBusy)retu
   if(b.dataset.d){fxGo(b.dataset.d);return}
   if(b.dataset.f==null)return;const f=fxItems[+b.dataset.f];
   if(fxSel.has(f.p))fxSel.delete(f.p);else fxSel.set(f.p,f);
-  const on=fxSel.has(f.p);b.classList.toggle('sel',on);b.querySelector('.ico').textContent=on?'✓':FXK[fxKind].ico;fxCount()};
+  const on=fxSel.has(f.p);b.classList.toggle('sel',on);const ic=b.querySelector('.ico');if(ic)ic.textContent=on?'✓':FXK[fxKind].ico;fxCount()};
 $('fxAll').onclick=()=>{if(fxBusy)return;const all=fxItems.every(f=>fxSel.has(f.p));
   for(const f of fxItems){if(all)fxSel.delete(f.p);else fxSel.set(f.p,f)}fxShow()};
 const fxWait=()=>new Promise(r=>setTimeout(r,0));
