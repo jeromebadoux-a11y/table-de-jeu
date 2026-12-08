@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 /** Vérifie et installe les nouvelles versions de l'application Android (les deux écrans). */
 final class Updater {
     private static final String RELEASE_API = "https://api.github.com/repos/jeromebadoux-a11y/table-de-jeu/releases/latest";
-    private static final String APK_URL = "https://github.com/jeromebadoux-a11y/table-de-jeu/releases/latest/download/table-de-jeu.apk";
+    private static final String APK_URL = "https://github.com/jeromebadoux-a11y/table-de-jeu/releases/latest/download/" + BuildConfig.APK;
     private static final String INSTALL_ACTION = "ch.badoux.tabledejeu.INSTALL_STATUS";
     private final Activity act;
     private final Class<?> target;
@@ -65,7 +65,7 @@ final class Updater {
         asked = true;
         new AlertDialog.Builder(act)
             .setTitle("Nouvelle version de l'application")
-            .setMessage("Une mise à jour de Table de jeu est disponible (version 1.0." + latest + "). Vos scénarios, sons et PDF sont conservés.")
+            .setMessage("Une mise à jour de " + act.getString(R.string.app_name) + " est disponible (version 1.0." + latest + "). Vos réglages et vos fichiers sont conservés.")
             .setPositiveButton("Installer", (d, w) -> startUpdate())
             .setNegativeButton("Plus tard", null)
             .show();
@@ -73,7 +73,7 @@ final class Updater {
 
     private void startUpdate() {
         if (Build.VERSION.SDK_INT >= 26 && !act.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(act, "Autorisez Table de jeu à installer des applications, puis revenez : l'installation reprendra.", Toast.LENGTH_LONG).show();
+            Toast.makeText(act, "Autorisez " + act.getString(R.string.app_name) + " à installer des applications, puis revenez : l'installation reprendra.", Toast.LENGTH_LONG).show();
             pendingInstall = true;
             act.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.getPackageName())));
             return;

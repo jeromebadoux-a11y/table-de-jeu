@@ -32,11 +32,15 @@ jobs:
           git add build-android.log
           git commit -m "Journal de construction Android (échec ${{ github.run_number }})"
           git push -f origin build-logs
-      - run: cp android/app/build/outputs/apk/release/app-release.apk table-de-jeu.apk
+      - run: |
+          cp android/app/build/outputs/apk/controle/release/app-controle-release.apk table-de-jeu.apk
+          cp android/app/build/outputs/apk/diaporama/release/app-diaporama-release.apk diaporama.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: android-${{ github.run_number }}
           name: Application Android (version ${{ github.run_number }})
-          body: Fichier à installer sur la tablette Android. L'application se met ensuite à jour toute seule.
-          files: table-de-jeu.apk
+          body: "table-de-jeu.apk : tablette du MJ. diaporama.apk : tablette des joueurs. Les deux se mettent ensuite à jour toutes seules."
+          files: |
+            table-de-jeu.apk
+            diaporama.apk
           make_latest: true
