@@ -37,16 +37,13 @@ public class MainActivity extends Activity {
     private static final int FILE_REQUEST = 42;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
-    private static final String RELEASE_API = "https://api.github.com/repos/jeromebadoux-a11y/table-de-jeu/releases/latest";
-    private static final String APK_URL = "https://github.com/jeromebadoux-a11y/table-de-jeu/releases/latest/download/table-de-jeu.apk";
-    private static final String INSTALL_ACTION = "ch.badoux.tabledejeu.INSTALL_STATUS";
-    private long lastCheck = 0;
-    private boolean asked = false;
     private Diapo diapo;
+    private Updater updater;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        updater = new Updater(this, MainActivity.class);
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         w.setStatusBarColor(Color.parseColor("#0d1218"));
@@ -98,94 +95,11 @@ public class MainActivity extends Activity {
 
         if (state != null) web.restoreState(state);
         else web.loadUrl(URL);
-        handleInstallIntent(getIntent());
-    }
-
-    /* ---------- mise à jour de l'application Android elle-même ---------- */
-    private int myVersion() {
-        try {
-            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return Build.VERSION.SDK_INT >= 28 ? (int) pi.getLongVersionCode() : pi.versionCode;
-        }
-        catch (Exception e) { return Integer.MAX_VALUE; }
-    }
-
-    private void checkUpdate() {
-        long now = System.currentTimeMillis();
-        if (asked || now - lastCheck < 30 * 60 * 1000) return;
-        lastCheck = now;
-        new Thread(() -> {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(RELEASE_API).openConnection();
-                c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                c.setRequestProperty("Accept", "application/vnd.github+json");
-                String json; try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) { json = sc.hasNext() ? sc.next() : ""; }
-                Matcher m = Pattern.compile("\"tag_name\"\\s*:\\s*\"android-(\\d+)\"").matcher(json);
-                if (!m.find()) return;
-                int latest = Integer.parseInt(m.group(1));
-                if (latest > myVersion()) runOnUiThread(() -> offerUpdate(latest));
-            } catch (Exception ignored) { }
-        }).start();
-    }
-
-    private void offerUpdate(int latest) {
-        if (asked || isFinishing()) return;
-        asked = true;
-        new AlertDialog.Builder(this)
-            .setTitle("Nouvelle version de l'application")
-            .setMessage("Une mise à jour de Table de jeu est disponible (version 1.0." + latest + "). Vos scénarios, sons et PDF sont conservés.")
-            .setPositiveButton("Installer", (d, w) -> startUpdate())
-            .setNegativeButton("Plus tard", null)
-            .show();
-    }
-
-    private void startUpdate() {
-        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(this, "Autorisez Table de jeu à installer des applications, puis revenez : l'installation reprendra.", Toast.LENGTH_LONG).show();
-            pendingInstall = true;
-            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
-            return;
-        }
-        Toast.makeText(this, "Téléchargement de la mise à jour…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            try {
-                PackageInstaller pi = getPackageManager().getPackageInstaller();
-                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                int id = pi.createSession(params);
-                try (PackageInstaller.Session session = pi.openSession(id)) {
-                    HttpURLConnection c = (HttpURLConnection) new URL(APK_URL).openConnection();
-                    c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(30000);
-                    try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("app", 0, -1)) {
-                        byte[] buf = new byte[65536]; int n;
-                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                        session.fsync(out);
-                    }
-                    Intent cb = new Intent(this, MainActivity.class).setAction(INSTALL_ACTION);
-                    int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                    PendingIntent p = PendingIntent.getActivity(this, 0, cb, flags);
-                    session.commit(p.getIntentSender());
-                }
-            } catch (Exception e) {
-                runOnUiThread(() -> { asked = false; Toast.makeText(this, "La mise à jour n'a pas pu être téléchargée.", Toast.LENGTH_LONG).show(); });
-            }
-        }).start();
-    }
-    private boolean pendingInstall = false;
-
-    private void handleInstallIntent(Intent i) {
-        if (i == null || !INSTALL_ACTION.equals(i.getAction())) return;
-        int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) startActivity(confirm);
-        } else if (status != PackageInstaller.STATUS_SUCCESS && status != -999) {
-            asked = false;
-            Toast.makeText(this, "Mise à jour annulée.", Toast.LENGTH_LONG).show();
-        }
+        updater.handleIntent(getIntent());
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handleInstallIntent(i); }
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); updater.handleIntent(i); }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
@@ -230,8 +144,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override protected void onResume() {
         super.onResume(); web.onResume();
-        if (pendingInstall && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) { pendingInstall = false; startUpdate(); }
-        else checkUpdate();
+        updater.onResume();
     }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
 }

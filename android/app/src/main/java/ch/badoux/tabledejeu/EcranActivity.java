@@ -41,6 +41,7 @@ public class EcranActivity extends Activity {
     static final String SERVICE = "ch.badoux.tabledejeu.diapo";
 
     private ConnectionsClient cc;
+    private Updater updater;
     private ImageView img;
     private TextView msg;
     private String peer = null;
@@ -52,6 +53,7 @@ public class EcranActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        updater = new Updater(this, EcranActivity.class);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -193,6 +195,9 @@ public class EcranActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         }
     }
+
+    @Override protected void onResume() { super.onResume(); updater.onResume(); }
+    @Override protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); setIntent(i); updater.handleIntent(i); }
 
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
 
