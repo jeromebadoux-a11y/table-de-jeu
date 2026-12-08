@@ -384,7 +384,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 let rT=0,lastW=0;const ro=new ResizeObserver(()=>{clearTimeout(rT);rT=setTimeout(()=>{if(D&&D.fit&&Math.abs(view.clientWidth-lastW)>40)setScale(fitScale());lastW=view.clientWidth},200)});ro.observe(view);
 
 /* ---------- installation sur l'écran d'accueil ---------- */
-{const standalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+{const standalone=/TableDeJeuApp/.test(navigator.userAgent)||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  let prompt=null;const bI=$('bInst');
  if(!standalone){bI.style.display='';}

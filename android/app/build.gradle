@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'ch.badoux.tabledejeu'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ch.badoux.tabledejeu'
+        minSdk 24
+        targetSdk 34
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int)
+        versionName "1.0." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+    signingConfigs {
+        release {
+            storeFile file('tabledejeu.jks')
+            storePassword 'tabledejeu'
+            keyAlias 'tabledejeu'
+            keyPassword 'tabledejeu'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
