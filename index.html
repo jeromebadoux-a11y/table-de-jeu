@@ -492,7 +492,7 @@ async function pushImg(m,show){if(NAT.has(m.id)){if(show)NAT.show(m.id);return}
   if(show)urgent++;
   sending.add(m.id);renderDia();try{const b=await jpeg(m);NAT.send(m.id,b,!!show)}catch(e){busy('Image illisible : '+m.name,3000)}if(show)setTimeout(()=>{urgent--;if(!urgent&&dState.connected)preload()},1500);sending.delete(m.id);renderDia()}
 async function showImg(m){if(!NAT){ask('Diaporama',{text:'Le diaporama fonctionne uniquement dans l’application Android Table de jeu, avec l’application « Diaporama » ouverte sur la seconde tablette.',ok:'Compris'});return}
-  onScreen=m.id;peekId=null;renderDia();if(dState.connected)watchShow(m.id);
+  onScreen=m.id;peekId=null;shownId=null;renderDia();if(dState.connected)watchShow(m.id);
   if(!dState.connected){busy('Image prête, mais pas encore affichée chez les joueurs : connectez la tablette Diaporama.',3500);return}
   await pushImg(m,true)}
 const nap=t=>new Promise(r=>setTimeout(r,t));
@@ -531,11 +531,11 @@ $('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';con
 $('dCon').onclick=()=>{if(!NAT)return;if(dState.connected||dState.searching)NAT.disconnect();else{NAT.connect();dState.searching=true;renderBar()}};
 function refreshDiag(){if(NAT&&diaMode&&!dState.connected){try{dState.diag=NAT.diag();renderBar()}catch(e){}}}
 setInterval(refreshDiag,3000);
-$('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la tablette Diaporama.',2500);return}NAT.black();onScreen='__black';renderDia();watchShow('__black')};
+$('dBlack').onclick=()=>{if(!NAT||!dState.connected){busy('Pas connecté à la tablette Diaporama.',2500);return}shownId=null;NAT.black();onScreen='__black';renderDia();watchShow('__black')};
 window.diapoEvent=j=>{let e;try{e=JSON.parse(j)}catch(x){return}
   dState={connected:!!e.connected,searching:!!e.searching,name:e.name||'',detail:e.detail||'',diag:e.diag||'',link:e.link||''};
   if(e.t==='error')busy(e.msg,6000);
-  if(e.t==='shown'){shownId=e.id;peekId=null;renderDia()}
+  if(e.t==='shown'){if(e.id===onScreen){shownId=e.id;peekId=null}renderDia()}
   if(e.t==='peek'){peekId=e.id;renderDia()}
   if(e.t==='need'&&e.id===onScreen){const m=imgs().find(x=>x.id===e.id);if(m)pushImg(m,true)}
   if(dState.connected&&!wasConn){busy('Connecté à '+(dState.name||'la tablette Diaporama')+'.',2500);preload();const m=imgs().find(x=>x.id===onScreen);if(m)pushImg(m,true)}
