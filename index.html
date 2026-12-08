@@ -142,8 +142,10 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden}
 .dbody{flex:1;display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:12px;padding:12px;overflow:hidden}
 .dprev{display:flex;flex-direction:column;gap:6px;min-height:0}
 .dprev .lbl{color:var(--mute);font-size:14px}
+.dprev .lbl::after{content:" · glissez pour changer d\2019image";opacity:.8}
 .frame{flex:1;min-height:0;background:#000;border:2px solid var(--gold);border-radius:12px;display:grid;place-items:center;overflow:hidden;color:var(--mute)}
-.frame img{max-width:100%;max-height:100%;object-fit:contain}
+.frame img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none;user-select:none;pointer-events:none}
+.frame{user-select:none;-webkit-user-select:none}
 #dNowN{font-weight:600;min-height:22px}
 #dGrid{overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-content:start;padding-bottom:20px}
 .th{position:relative;background:var(--panel2);border:2px solid var(--line);border-radius:12px;overflow:hidden;padding:0;min-height:0;display:flex;flex-direction:column;text-align:left}
@@ -461,7 +463,7 @@ function renderBar(){const st=$('dSt'),dot=$('dDot');
   $('dDiag').innerHTML=dState.connected?'':(dState.detail?'<b>'+esc(dState.detail)+'</b>\n':'')+(dState.diag?esc(dState.diag):'')}
 function renderDia(){renderBar();const L=imgs();
   const m=L.find(x=>x.id===onScreen);const u=m&&imgUrls.get(m.id);
-  $('dNow').innerHTML=onScreen==='__black'?'<span>Écran noir</span>':u?`<img src="${u}" alt="">`:'<span>Rien d’affiché</span>';
+  $('dNow').innerHTML=onScreen==='__black'?'<span>Écran noir</span>':u?`<img src="${u}" alt="" draggable="false">`:'<span>Rien d’affiché</span>';
   $('dNowN').textContent=m?m.name:'';
   $('dGrid').innerHTML=L.length?L.map((x,i)=>`<div class="th${x.id===onScreen?' on':''}" data-id="${esc(x.id)}"><button class="show" data-a="show" style="all:unset;cursor:pointer;display:block">${imgUrls.get(x.id)?`<img src="${imgUrls.get(x.id)}" alt="">`:'<img alt="">'}</button>
     <div class="cap"><b>${i+1}</b><span>${esc(x.name)}</span></div>${sending.has(x.id)?'<span class="snd">envoi…</span>':''}
@@ -487,6 +489,14 @@ $('dGrid').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;c
    case'ren':{const n=await ask('Renommer l’image',{value:m.name,ok:'Renommer'});if(n){m.name=n;save();renderDia()}break}
    case'del':if(await ask(`Retirer « ${m.name} » ?`,{ok:'Retirer',danger:true})){L.splice(i,1);delFile(m.file);if(imgUrls.has(m.id)){URL.revokeObjectURL(imgUrls.get(m.id));imgUrls.delete(m.id)}save();renderDia()}break}};
 $('dAdd').onclick=()=>$('fImg').click();
+/* glisser sur l'aperçu : image précédente ou suivante */
+function stepImg(d){const L=imgs();if(!L.length)return;let i=L.findIndex(x=>x.id===onScreen);i=i<0?(d>0?0:L.length-1):i+d;if(i<0||i>=L.length){busy(d>0?'Dernière image.':'Première image.',1200);return}showImg(L[i])}
+{let sx=null,sy=0,st=0;const fr=$('dNow');fr.style.touchAction='pan-y';
+ fr.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;st=Date.now();try{fr.setPointerCapture(e.pointerId)}catch(x){}});
+ fr.addEventListener('pointerup',e=>{if(sx===null)return;const dx=e.clientX-sx,dy=e.clientY-sy;sx=null;
+   if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-st<900)stepImg(dx<0?1:-1)});
+ fr.addEventListener('pointercancel',()=>sx=null);
+ document.addEventListener('keydown',e=>{if(!diaMode||/INPUT|SELECT/.test(document.activeElement.tagName))return;if(e.key==='ArrowRight')stepImg(1);if(e.key==='ArrowLeft')stepImg(-1)})}
 $('fImg').onchange=async e=>{const all=[...e.target.files];e.target.value='';const ok=[],bad=[];
   for(const f of all){try{const b=await createImageBitmap(f);b.close&&b.close();ok.push(f)}catch(err){bad.push(f.name)}}
   refuse(bad,'images');if(!ok.length)return;busy(`Ajout de ${ok.length} image(s)…`);
@@ -530,7 +540,7 @@ $('updB').onclick=()=>location.reload();
 function applyUpdate(){try{sessionStorage.setItem('tj-updated','1')}catch(e){}
   if(playing&&!playing.el.paused){pendingReload=true;updBox('Mise à jour prête : elle s’installera quand le son s’arrêtera.',true)}
   else location.reload()}
-const NOTES='• Diaporama : l\u2019image choisie s\u2019affiche aussi chez vous sans connexion, et une ligne de diagnostic indique ce qui manque pour se connecter.\n• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
+const NOTES='• Diaporama : glissez le doigt sur l\u2019aperçu vers la gauche pour l\u2019image suivante, vers la droite pour la précédente.\n• Diaporama : l\u2019image choisie s\u2019affiche aussi chez vous sans connexion, et une ligne de diagnostic indique ce qui manque pour se connecter.\n• Nouveau : Diaporama. Bouton « Diaporama » en haut : vos images s\u2019affichent en plein écran sur une seconde tablette (application « Diaporama »).\n• Fenêtre « Mise à jour installée » qui liste les nouveautés.\n• Barre de position pour avancer ou reculer dans le son en cours.\n• Retoucher le son en cours l\u2019arrête en fondu.\n• Toucher la ligne de version, en bas de la colonne, cherche une mise à jour.';
 async function showVersion(){try{const k=(await caches.keys()).find(x=>x.startsWith('table-de-jeu-'));if(!k)return;const v=k.slice(13);offline=' · prêt hors ligne · version '+v;showStore();
   let old=null;try{old=localStorage.getItem('tj-ver');localStorage.setItem('tj-ver',v)}catch(e){}
   if(old&&old!==v)ask('Mise à jour installée',{text:'Version '+v+'\n\nNouveautés :\n'+NOTES,ok:'Compris'})}catch(e){}}
